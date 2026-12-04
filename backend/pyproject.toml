@@ -17,6 +17,7 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["S105", "S106"]
 "conftest.py" = ["S105", "S106"]
+"apps/reporting/services.py" = ["S608"]
 # Mirrors the FreeRADIUS schema, where these columns are nullable.
 "apps/radius/models.py" = ["DJ001", "DJ008"]
 "config/settings.py" = ["S105"]

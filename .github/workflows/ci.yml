@@ -55,6 +55,11 @@ jobs:
           ruff check .
           ruff format --check .
 
+      - name: Known vulnerabilities in dependencies
+        run: |
+          pip install pip-audit
+          pip-audit -r requirements.txt
+
       - name: Migrations are up to date
         run: python manage.py makemigrations --check --dry-run
 

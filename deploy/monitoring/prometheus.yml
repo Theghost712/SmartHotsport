@@ -1,0 +1,39 @@
+# Prometheus on server 2 (SDD 11.3): scrapes server 1 over the private link, so an
+# outage of server 1 is itself seen and alerted on.
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+rule_files:
+  - alerts.yml
+
+scrape_configs:
+  - job_name: smarthotspot
+    scheme: http
+    metrics_path: /metrics
+    authorization:
+      credentials_file: /etc/prometheus/smarthotspot-metrics-token
+    static_configs:
+      - targets: ["10.10.0.1:8000"]   # Gunicorn on server 1, private network address
+
+  - job_name: node
+    static_configs:
+      - targets: ["10.10.0.1:9100", "10.10.0.2:9100"]   # node_exporter on both servers
+
+  - job_name: postgres
+    static_configs:
+      - targets: ["10.10.0.1:9187", "10.10.0.2:9187"]   # postgres_exporter
+
+  - job_name: blackbox-https
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+      - targets:
+          - https://app.smarthotspot.co.tz/healthz
+          - https://portal.smarthotspot.co.tz/p/ping
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - target_label: __address__
+        replacement: 127.0.0.1:9115

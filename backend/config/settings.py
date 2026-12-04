@@ -64,11 +64,16 @@ INSTALLED_APPS = [
     "apps.customers",
     "apps.ledger",
     "apps.payments",
+    "apps.subscriptions",
+    "apps.reporting",
+    "apps.retention",
+    "apps.monitoring",
 ]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "apps.core.middleware.RequestIdMiddleware",
+    "apps.core.middleware.ApiSecurityHeadersMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -152,6 +157,8 @@ X_FRAME_OPTIONS = "DENY"
 if IS_PRODUCTION:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = True
+    # Probes call these over the private network or WireGuard, not through Nginx TLS.
+    SECURE_REDIRECT_EXEMPT = [r"^healthz$", r"^metrics$"]
     SECURE_HSTS_SECONDS = 31536000
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 
@@ -299,6 +306,12 @@ ACTIVATION_FIRST_CHECK_SECONDS = 15
 ACTIVATION_RETRY_SECONDS = 30
 ACTIVATION_GIVE_UP_SECONDS = 10 * 60
 PRIVACY_POLICY_VERSION = env("PRIVACY_POLICY_VERSION", "2026-12")
+# FR-129: when true, a business with no subscription cannot sell online.
+SUBSCRIPTION_REQUIRED = env_bool("SUBSCRIPTION_REQUIRED", False)
+
+# --- Monitoring (SDD 11.3) -------------------------------------------------------
+# /metrics answers only with this bearer token (Prometheus scrape over the tunnel).
+METRICS_TOKEN = env("METRICS_TOKEN", "" if IS_PRODUCTION else "dev-metrics-token")
 
 LOGGING = {
     "version": 1,

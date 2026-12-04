@@ -33,8 +33,7 @@ REPO = Path(__file__).resolve().parents[2]
 SECRET = "RouterSecret123"
 
 
-@pytest.fixture
-def freeradius(tmp_path, settings):
+def _base_raddb(tmp_path):
     raddb = tmp_path / "raddb"
     shutil.copytree("/etc/freeradius/3.0", raddb, symlinks=True)
     for entry in (raddb / "sites-enabled").iterdir():
@@ -46,16 +45,20 @@ def freeradius(tmp_path, settings):
     conf = (raddb / "radiusd.conf").read_text()
     conf = conf.replace("user = freerad", "").replace("group = freerad", "")
     (raddb / "radiusd.conf").write_text(conf)
+    return raddb
+
+
+def _test_router_clients(raddb):
     source = REPO / "deploy" / "freeradius"
-    shutil.copy(source / "mods-available" / "smarthotspot_sql", raddb / "mods-enabled" / "sql")
-    shutil.copy(source / "sites-available" / "smarthotspot", raddb / "sites-enabled")
     dynamic = (source / "sites-available" / "smarthotspot-dynamic-clients").read_text()
     # The test router talks from 127.0.0.1 instead of a tunnel address.
     dynamic = dynamic.replace("ipaddr = 10.88.0.0/16", "ipaddr = 127.0.0.0/8")
     (raddb / "sites-enabled" / "smarthotspot-dynamic-clients").write_text(dynamic)
 
+
+def _env(settings) -> dict:
     db = connection.settings_dict
-    env = {
+    return {
         **os.environ,
         "RADIUS_DB_HOST": db["HOST"] or "localhost",
         "RADIUS_DB_PORT": str(db["PORT"] or 5432),
@@ -63,7 +66,13 @@ def freeradius(tmp_path, settings):
         "RADIUS_DB_PASSWORD": db["PASSWORD"],
         "RADIUS_DB_NAME": db["NAME"],
         "RADIUS_SECRET_KEY": settings.RADIUS_SECRET_KEY,
+        # Server 2 only: in the test the "replica" and the primary are the same database.
+        "RADIUS_PRIMARY_DB_HOST": db["HOST"] or "localhost",
+        "RADIUS_PRIMARY_DB_PORT": str(db["PORT"] or 5432),
     }
+
+
+def _launch(raddb, env, tmp_path):
     log = tmp_path / "radiusd.log"
     with open(log, "w") as out:
         process = subprocess.Popen(  # noqa: S603
@@ -82,7 +91,42 @@ def freeradius(tmp_path, settings):
     else:
         process.kill()
         pytest.fail("FreeRADIUS start timed out:\n" + log.read_text()[-3000:])
+    return process, log
+
+
+@pytest.fixture
+def freeradius(tmp_path, settings):
+    raddb = _base_raddb(tmp_path)
+    source = REPO / "deploy" / "freeradius"
+    shutil.copy(source / "mods-available" / "smarthotspot_sql", raddb / "mods-enabled" / "sql")
+    shutil.copy(source / "sites-available" / "smarthotspot", raddb / "sites-enabled")
+    _test_router_clients(raddb)
+    process, log = _launch(raddb, _env(settings), tmp_path)
     yield log
+    process.send_signal(signal.SIGTERM)
+    process.wait(timeout=10)
+
+
+@pytest.fixture
+def freeradius_secondary(tmp_path, settings):
+    """Server 2's configuration: logins from the "replica", accounting via a disk buffer."""
+    raddb = _base_raddb(tmp_path)
+    subprocess.run(  # noqa: S603
+        ["sh", str(REPO / "deploy" / "freeradius" / "make-secondary.sh"), str(raddb)],  # noqa: S607
+        check=True,
+        capture_output=True,
+    )
+    _test_router_clients(raddb)
+    acct = tmp_path / "acct"
+    (acct / "smarthotspot-buffer").mkdir(parents=True)
+    conf = (raddb / "radiusd.conf").read_text()
+    lines = [
+        f"radacctdir = {acct}" if line.startswith("radacctdir =") else line
+        for line in conf.splitlines()
+    ]
+    (raddb / "radiusd.conf").write_text("\n".join(lines) + "\n")
+    process, log = _launch(raddb, _env(settings), tmp_path)
+    yield log, acct
     process.send_signal(signal.SIGTERM)
     process.wait(timeout=10)
 
@@ -183,3 +227,23 @@ def test_wrong_secret_or_unknown_router_gets_no_answer(freeradius, router):
     NetworkDevice.all_objects.filter(pk=router.device.pk).update(status="removed")
     answer = login(router.voucher.code)
     assert "Access-Accept" not in answer
+
+
+def test_secondary_answers_logins_and_replays_buffered_accounting(freeradius_secondary, router):
+    log, acct = freeradius_secondary
+    code = router.voucher.code
+    answer = login(code)
+    assert "Access-Accept" in answer, answer + log.read_text()[-4000:]
+    start = {
+        "User-Name": code,
+        "Acct-Session-Id": "82b00001",
+        "Calling-Station-Id": "AA:BB:CC:00:00:01",
+        "Acct-Status-Type": "Start",
+    }
+    assert "Accounting-Response" in radclient("acct", start)
+    assert list((acct / "smarthotspot-buffer").glob("detail-*")), "nothing was buffered"
+    deadline = time.time() + 15
+    while time.time() < deadline and not Radacct.objects.filter(acctsessionid="82b00001").exists():
+        time.sleep(0.3)
+    row = Radacct.objects.get(acctsessionid="82b00001")
+    assert str(row.nasipaddress) == "127.0.0.1" and row.voucher_id == router.voucher.id

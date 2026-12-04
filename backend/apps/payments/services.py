@@ -409,11 +409,24 @@ def apply_success(
 
 def apply_failure(payment_id, *, reason: str) -> Payment:
     with transaction.atomic():
-        payment = Payment.all_objects.select_for_update().get(pk=payment_id)
+        payment = (
+            Payment.all_objects.select_for_update().select_related("business").get(pk=payment_id)
+        )
         if payment.status in OPEN_STATUSES:
             payment.status = Payment.Status.FAILED
             payment.failure_reason = reason[:200]
             payment.save(update_fields=["status", "failure_reason", "updated_at"])
+            # FR-120: tell the customer nothing was charged.
+            queue_message(
+                channel="sms",
+                recipient=payment.msisdn,
+                body=(
+                    f"{payment.business.name}: Malipo {payment.reference} hayakukamilika, "
+                    "hujakatwa pesa. The payment did not go through; you were not charged."
+                ),
+                idempotency_key=f"sms:payment-failed:{payment.pk}",
+                business=payment.business,
+            )
     return payment
 
 

@@ -139,12 +139,9 @@ def test_first_session_activates_printed_voucher(hotspot):
         hotspot.device.id,
         voucher.id,
     )
-    event = VoucherEvent.objects.filter(voucher=voucher).order_by("created_at").last()
-    assert (event.from_status, event.to_status, event.reason) == (
-        "available",
-        "active",
-        "first_login",
-    )
+    # Both events share now() inside the test transaction, so find it by status, not time.
+    event = VoucherEvent.objects.get(voucher=voucher, to_status="active")
+    assert (event.from_status, event.reason) == ("available", "first_login")
 
 
 def test_elapsed_package_expires_after_usage_time(hotspot, make_package, make_voucher):

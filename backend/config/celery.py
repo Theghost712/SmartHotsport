@@ -28,7 +28,7 @@ app.conf.beat_schedule = {
         "schedule": crontab(hour=2, minute=0),
     },
     "subscription-check": {"task": "subscriptions.check_all", "schedule": crontab(minute=7)},
-    "retention-cleanup": {"task": "core.retention_cleanup", "schedule": crontab(hour=3, minute=0)},
+    "retention-cleanup": {"task": "retention.cleanup", "schedule": crontab(hour=3, minute=0)},
     "radacct-partitions": {
         "task": "radius.ensure_partitions",
         "schedule": crontab(day_of_month=20, hour=1, minute=0),

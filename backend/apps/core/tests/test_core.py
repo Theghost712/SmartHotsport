@@ -92,3 +92,12 @@ class TestHttp:
     def test_openapi_schema_is_served(self, api):
         response = api.get("/api/schema/")
         assert response.status_code == 200
+
+
+@pytest.mark.django_db
+def test_api_responses_carry_strict_headers(client):
+    response = client.get("/healthz")
+    assert response["Content-Security-Policy"].startswith("default-src 'none'")
+    assert response["Cache-Control"] == "no-store"
+    assert response["X-Content-Type-Options"] == "nosniff"
+    assert "camera=()" in response["Permissions-Policy"]

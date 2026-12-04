@@ -12,7 +12,7 @@ from one dashboard.
 | 2. MikroTik and RADIUS | WireGuard, device registration, FreeRADIUS, locations, packages | Built; lab router check pending |
 | 3. Vouchers and sessions | Voucher generation and printing, portal voucher login, limits | Built; lab router check pending |
 | 4. Online payments | Provider interface, callbacks, refunds, ledger, reconciliation, customers | Built with a fake provider; real aggregator adapter waits for the aggregator choice |
-| 5. Reporting, hardening, pilot | Reports, monitoring, second server, security and load tests | Planned |
+| 5. Reporting, hardening, pilot | Reports, subscriptions, retention, monitoring, second server, security and load tests | Built; pilot not started |
 
 Requirements and design live in the SmartHotspot SRS v1.1 and Software Design
 Document v1.0; section numbers in code comments (for example "SDD 10.3") refer to
@@ -37,11 +37,17 @@ backend/            Django project (API, captive portal, background jobs)
   apps/customers/   buyers' numbers, consent, block, export and deletion
   apps/payments/    merchant accounts, purchases, callbacks, refunds, activation, reconciliation
   apps/ledger/      double-entry ledger with database-checked balance
+  apps/reporting/   sales, payments and usage reports (JSON, CSV, PDF) and the overview
+  apps/subscriptions/  plans, paid-up dates, 7-day grace period
+  apps/retention/   automatic retention periods (SRS 4.7)
+  apps/monitoring/  /metrics for Prometheus (SDD 11.3)
   tests/            cross-module tests (tenant isolation, FreeRADIUS end to end)
 deploy/freeradius/  FreeRADIUS 3.2 module and virtual servers
 deploy/postgres/    database roles
 docs/adr/           design decisions made during the build
 .github/workflows/  CI
+deploy/             Nginx, systemd, FreeRADIUS (both servers), Prometheus, backups
+loadtest/           Locust and RADIUS load scripts
 docker-compose.yml  local PostgreSQL and Redis
 ```
 
@@ -65,6 +71,9 @@ celery -A config worker -B -l info     # background jobs (needs Redis)
 - Captive portal for a location: http://localhost:8000/p/<location-id>/
 - Health check: http://localhost:8000/healthz
 - In development, SMS messages (including one-time codes) are written to the log.
+- `python manage.py seed_demo` creates a demo business, packages, a router and sales.
+- `python manage.py fake_payment <reference> approve` completes a portal payment made
+  with the fake provider.
 
 ## Checks
 

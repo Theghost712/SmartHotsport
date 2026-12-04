@@ -41,3 +41,23 @@ class RequestIdMiddleware:
             return response
         finally:
             request_id_var.reset(token)
+
+
+class ApiSecurityHeadersMiddleware:
+    """Strict headers on JSON endpoints (SDD 10.5). The portal sets its own CSP with a nonce,
+    and the API docs page loads Swagger UI, so both are left alone."""
+
+    PREFIXES = ("/api/v1/", "/webhooks/", "/metrics", "/healthz")
+    CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        if request.path.startswith(self.PREFIXES):
+            response.setdefault("Content-Security-Policy", self.CSP)
+            response.setdefault("Cache-Control", "no-store")
+        response.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        response.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+        return response
