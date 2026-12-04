@@ -1,0 +1,40 @@
+# Routers as RADIUS clients, looked up by tunnel address (FR-139, FR-140).
+#
+# A packet from an address in a tunnel network is accepted only if a registered,
+# non-removed router has that address; its secret is read from the database with
+# the key in RADIUS_SECRET_KEY. A looked-up client is cached for 5 minutes, so a
+# rotated secret takes effect within 5 minutes.
+
+client smarthotspot_tunnel_server1 {
+	ipaddr = 10.88.0.0/16
+	dynamic_clients = smarthotspot_dynamic_clients
+	lifetime = 300
+}
+
+client smarthotspot_tunnel_server2 {
+	ipaddr = 10.89.0.0/16
+	dynamic_clients = smarthotspot_dynamic_clients
+	lifetime = 300
+}
+
+server smarthotspot_dynamic_clients {
+	authorize {
+		update control {
+			&Tmp-String-0 := "%{sql:SELECT radius_client_secret('%{Packet-Src-IP-Address}', '$ENV{RADIUS_SECRET_KEY}')}"
+		}
+		if (&control:Tmp-String-0 && &control:Tmp-String-0 != "") {
+			update control {
+				&FreeRADIUS-Client-IP-Address = "%{Packet-Src-IP-Address}"
+				&FreeRADIUS-Client-Require-MA = no
+				&FreeRADIUS-Client-Secret = "%{control:Tmp-String-0}"
+				&FreeRADIUS-Client-Shortname = "router-%{Packet-Src-IP-Address}"
+				&FreeRADIUS-Client-NAS-Type = "other"
+				&FreeRADIUS-Client-Virtual-Server = "smarthotspot"
+			}
+			ok
+		}
+		else {
+			fail
+		}
+	}
+}

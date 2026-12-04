@@ -1,7 +1,7 @@
 """Queue and deliver outgoing messages through the outbox (SDD 11.1, 11.2).
 
-Phase 1 delivers right after the queuing transaction commits. A Celery job will call
-``deliver_due`` on a schedule from phase 3; the functions are already safe to run
+A message is handed to a Celery worker once the queuing transaction commits, and a
+scheduled job (``deliver_due``) retries anything still pending. Both are safe to run
 concurrently because rows are claimed with ``FOR UPDATE SKIP LOCKED``.
 """
 
@@ -58,8 +58,17 @@ def queue_message(
     except IntegrityError:
         # A concurrent call queued the same key first.
         return OutboxMessage.objects.get(idempotency_key=idempotency_key)
-    transaction.on_commit(lambda: deliver(message.id))
+    transaction.on_commit(lambda: _enqueue(message.id))
     return message
+
+
+def _enqueue(message_id) -> None:
+    from .tasks import deliver_message
+
+    try:
+        deliver_message.delay(str(message_id))
+    except Exception:  # broker down: the scheduled deliver_due job picks it up
+        logger.warning("outbox_enqueue_failed", extra={"message_id": str(message_id)})
 
 
 def deliver(message_id) -> None:
