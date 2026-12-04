@@ -22,6 +22,7 @@ app.conf.beat_schedule = {
     "voucher-expiry": {"task": "vouchers.expire_vouchers", "schedule": 5 * MINUTE},
     "payment-expiry": {"task": "payments.expire_pending", "schedule": MINUTE},
     "activation-jobs": {"task": "payments.run_activation_jobs", "schedule": 15.0},
+    "printed-sales": {"task": "ledger.post_printed_sales", "schedule": MINUTE},
     "reconciliation": {
         "task": "payments.reconcile_previous_day",
         "schedule": crontab(hour=2, minute=0),

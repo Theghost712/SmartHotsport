@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 from django.conf import settings
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import render
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
@@ -187,3 +188,71 @@ def api_voucher_remaining(request, code):
         status = 429 if result.reason == "locked" else 404
         return JsonResponse({"reason": result.reason}, status=status)
     return JsonResponse({"status": result.voucher.status, **_remaining_payload(result, lang)})
+
+
+# --- online purchase (SDD 7.1, 8.3) ------------------------------------------------
+
+
+def _error(exc) -> JsonResponse:
+    return JsonResponse(
+        {"error": {"code": exc.code, "message": exc.message, "details": exc.details or {}}},
+        status=exc.status_code,
+    )
+
+
+@csrf_exempt
+@require_POST
+def api_payment_start(request):
+    from apps.core.exceptions import ServiceError
+    from apps.payments import services as payments
+
+    body = _json_body(request)
+    location = _location(body.get("location_id"))
+    try:
+        payment, token = payments.start_payment(
+            location=location,
+            package_id=_uuid_or_none(body.get("package_id")),
+            raw_msisdn=str(body.get("msisdn", ""))[:32],
+            mac=str(body.get("mac", ""))[:32],
+            ip=_client_ip(request),
+            consent=body.get("consent") is True,
+        )
+    except ServiceError as exc:
+        return _error(exc)
+    return JsonResponse(
+        {
+            "reference": payment.reference,
+            "token": token,
+            "status": payment.status,
+            "expires_in": max(0, round((payment.expires_at - timezone.now()).total_seconds())),
+        },
+        status=201,
+    )
+
+
+def _uuid_or_none(value):
+    try:
+        return uuid.UUID(str(value))
+    except ValueError:
+        return None
+
+
+@require_GET
+@never_cache
+def api_payment_status(request, reference):
+    from apps.payments import services as payments
+    from apps.vouchers.services import format_code, remaining
+
+    payment = payments.payment_for_portal(reference[:20], request.GET.get("token", "")[:64])
+    if payment is None:
+        return JsonResponse({"error": {"code": "not_found", "message": "Not found."}}, status=404)
+    data = {"reference": payment.reference, "status": payment.status}
+    if payment.voucher_id and payment.status == "successful":
+        lang = request.GET.get("lang", "sw")
+        left = remaining(payment.voucher)
+        data.update(
+            voucher_code=payment.voucher.code,
+            voucher_code_display=format_code(payment.voucher.code),
+            time_left=duration(left["seconds_left"], lang),
+        )
+    return JsonResponse(data)
