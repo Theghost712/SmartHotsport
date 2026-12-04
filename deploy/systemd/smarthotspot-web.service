@@ -1,0 +1,23 @@
+[Unit]
+Description=SmartHotspot web (Gunicorn)
+After=network-online.target postgresql.service redis-server.service
+Wants=network-online.target
+
+[Service]
+User=smarthotspot
+Group=smarthotspot
+WorkingDirectory=/srv/smarthotspot/app/backend
+EnvironmentFile=/etc/smarthotspot/env
+ExecStart=/srv/smarthotspot/venv/bin/gunicorn config.wsgi:application \
+    --bind 127.0.0.1:8000 --bind 10.10.0.1:8000 --workers 5 --threads 2 \
+    --timeout 30 --graceful-timeout 20 --max-requests 2000 --max-requests-jitter 200 \
+    --access-logfile -
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/srv/smarthotspot/media
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

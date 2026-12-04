@@ -26,14 +26,26 @@ Environment=RADIUS_DB_PASSWORD=...
 Environment=RADIUS_SECRET_KEY=...   # same value as the Django setting; letters and digits
 ```
 
-On server 2, `RADIUS_DB_HOST` points at the local read-only replica for logins.
-Accounting on server 2 must reach the primary: point a second `sql` instance at the
-primary over the server link, and buffer through a `detail` file so nothing is lost
-while the primary is unreachable (SDD 3.1). Do not repeat the `NAS-IP-Address` update
-in the replay server.
+## Server 2
+
+Run `sh make-secondary.sh /etc/freeradius/3.0` on server 2 instead of copying the files
+above. It installs:
+
+| File | Role |
+| --- | --- |
+| `mods-enabled/sql` | Logins from the **local read-only replica** (`RADIUS_DB_*`) |
+| `mods-enabled/sql_primary` | Same queries against the **primary** (`RADIUS_PRIMARY_DB_HOST`, `RADIUS_PRIMARY_DB_PORT`) |
+| `mods-enabled/smarthotspot_buffer` | Writes accounting to `${radacctdir}/smarthotspot-buffer/` |
+| `sites-enabled/smarthotspot` (from `smarthotspot-secondary`) | Logins; accounting into the buffer; login log to the primary when reachable |
+| `sites-enabled/smarthotspot-accounting-replay` | Reads the buffer and writes it to the primary, retrying every 30 s |
+
+Add `RADIUS_PRIMARY_DB_HOST` and `RADIUS_PRIMARY_DB_PORT` to the service environment.
+The NAS address is set once, when the request is buffered, and not again on replay.
+While server 1 is down, the wrong-code lockout counts only what the replica has.
 
 ## Checking it
 
 `backend/tests/test_freeradius_integration.py` starts FreeRADIUS with these files and
-checks a CHAP login, the reply limits, accounting, the device limit and the lockout.
+checks a CHAP login, the reply limits, accounting, the device limit and the lockout,
+and that server 2's configuration answers logins and replays buffered accounting.
 CI runs it in the `radius` job.

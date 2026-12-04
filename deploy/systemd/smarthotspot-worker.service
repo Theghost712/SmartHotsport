@@ -1,0 +1,20 @@
+[Unit]
+Description=SmartHotspot background jobs (Celery worker)
+After=network-online.target postgresql.service redis-server.service
+
+[Service]
+User=smarthotspot
+Group=smarthotspot
+WorkingDirectory=/srv/smarthotspot/app/backend
+EnvironmentFile=/etc/smarthotspot/env
+ExecStart=/srv/smarthotspot/venv/bin/celery -A config worker --concurrency 4 --loglevel INFO
+Restart=always
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=60
+NoNewPrivileges=true
+ProtectSystem=strict
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

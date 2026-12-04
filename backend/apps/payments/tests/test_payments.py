@@ -223,6 +223,9 @@ class TestConfirmation:
         body = start(client, shop).json()
         callback(client, body["reference"], "failed")
         assert poll(client, body["reference"], body["token"]).json()["status"] == "failed"
+        assert OutboxMessage.objects.filter(
+            idempotency_key__startswith="sms:payment-failed"
+        ).exists()
 
     def test_amount_mismatch_is_held_for_review(self, client, shop):
         body = start(client, shop).json()

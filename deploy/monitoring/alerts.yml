@@ -1,0 +1,83 @@
+# Alert rules from SDD 11.3. Thresholds are the design's; tune after the pilot.
+groups:
+  - name: smarthotspot
+    rules:
+      - alert: PaymentCallbacksRejected
+        expr: smarthotspot_payment_callbacks_rejected_10m > 0
+        labels: {severity: page}
+        annotations:
+          summary: "Payment callbacks refused (bad signature) in the last 10 minutes"
+
+      - alert: PaymentPendingTooLong
+        expr: smarthotspot_payment_pending_oldest_seconds > 600
+        labels: {severity: page}
+        annotations:
+          summary: "A payment has waited over 10 minutes; check the aggregator and the expiry job"
+
+      - alert: OutboxBacklog
+        expr: smarthotspot_outbox_backlog > 100 or smarthotspot_outbox_oldest_seconds > 300
+        for: 2m
+        labels: {severity: page}
+        annotations:
+          summary: "SMS/email outbox is backing up"
+
+      - alert: CeleryQueueLong
+        expr: smarthotspot_celery_queue_length > 500 or smarthotspot_celery_queue_length < 0
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: "Celery queue over 500 tasks, or the broker cannot be read"
+
+      - alert: ManyDevicesOffline
+        expr: >
+          smarthotspot_devices{status="offline"}
+          / clamp_min(sum(smarthotspot_devices{status=~"online|offline"}), 1) > 0.10
+        for: 3m
+        labels: {severity: page}
+        annotations:
+          summary: "Over 10% of routers are offline (platform-wide problem?)"
+
+      - alert: RadiusRejectRateDoubled
+        expr: >
+          smarthotspot_radius_auth_1h{reply="Access-Reject"}
+          > 2 * (smarthotspot_radius_auth_1h{reply="Access-Reject"} offset 1w) + 20
+        for: 10m
+        labels: {severity: ticket}
+        annotations:
+          summary: "RADIUS rejects doubled against the same hour last week"
+
+      - alert: RadacctOutsidePartitions
+        expr: smarthotspot_radacct_default_rows > 0
+        labels: {severity: ticket}
+        annotations:
+          summary: "Accounting rows landed in radacct_default; the partition job may have failed"
+
+      - alert: ReplicaLag
+        expr: smarthotspot_replica_lag_seconds > 60
+        for: 2m
+        labels: {severity: page}
+        annotations:
+          summary: "Server 2's replica is over 60 s behind; server 2 logins use stale data"
+
+      - alert: DiskAlmostFull
+        expr: >
+          (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"}
+          / node_filesystem_size_bytes{fstype!~"tmpfs|overlay"}) > 0.80
+        for: 10m
+        labels: {severity: page}
+        annotations:
+          summary: "Disk over 80% on {{ $labels.instance }} {{ $labels.mountpoint }}"
+
+      - alert: SiteDown
+        expr: probe_success == 0
+        for: 1m   # two failed probes at a 30 s interval
+        labels: {severity: page}
+        annotations:
+          summary: "{{ $labels.instance }} is not answering"
+
+      - alert: MetricsMissing
+        expr: up{job="smarthotspot"} == 0
+        for: 2m
+        labels: {severity: page}
+        annotations:
+          summary: "Server 1 application metrics cannot be scraped"

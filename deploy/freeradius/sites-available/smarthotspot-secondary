@@ -1,0 +1,83 @@
+# SmartHotspot virtual server for server 2 (SDD 3.1, 3.2). Install INSTEAD of
+# sites-available/smarthotspot on server 2.
+#
+# Logins are answered from the local read-only replica (module "sql"). Accounting and
+# the login log cannot be written to a replica, so:
+#   * accounting is written to a local detail file and replayed to the primary by
+#     sites-available/smarthotspot-accounting-replay (nothing is lost while the
+#     primary is unreachable);
+#   * the login log goes straight to the primary (module "sql_primary") and is
+#     skipped if the primary is down. The wrong-code lockout then counts only what the
+#     replica already has, which is acceptable for an outage.
+
+server smarthotspot {
+	listen {
+		type = auth
+		ipaddr = *
+		port = 1812
+		limit {
+			max_connections = 0
+			lifetime = 0
+			idle_timeout = 30
+		}
+	}
+
+	listen {
+		type = acct
+		ipaddr = *
+		port = 1813
+	}
+
+	authorize {
+		preprocess
+		if ("%{sql:SELECT radius_device_locked('%{Calling-Station-Id}', '%{Packet-Src-IP-Address}')}" == "t") {
+			update reply {
+				&Reply-Message := "Too many wrong codes. Try again in 15 minutes."
+			}
+			reject
+		}
+		sql
+		chap
+		pap
+	}
+
+	authenticate {
+		Auth-Type CHAP {
+			chap
+		}
+		Auth-Type PAP {
+			pap
+		}
+	}
+
+	preacct {
+		# Same rule as server 1: the tunnel address is the router's identity.
+		update request {
+			&NAS-IP-Address := "%{Packet-Src-IP-Address}"
+		}
+		preprocess
+		acct_unique
+	}
+
+	accounting {
+		smarthotspot_buffer
+	}
+
+	session {
+		sql
+	}
+
+	post-auth {
+		redundant {
+			sql_primary
+			ok
+		}
+		Post-Auth-Type REJECT {
+			redundant {
+				sql_primary
+				ok
+			}
+			attr_filter.access_reject
+		}
+	}
+}

@@ -1,0 +1,19 @@
+# Replays server 2's buffered accounting into the primary database (SDD 3.1).
+# Install on server 2 only, next to sites-available/smarthotspot-secondary.
+# The request already carries the router's NAS address and unique session ID from
+# the moment it was buffered, so nothing is recomputed here.
+
+server smarthotspot-accounting-replay {
+	listen {
+		type = detail
+		filename = "${radacctdir}/smarthotspot-buffer/detail-*"
+		load_factor = 10
+		poll_interval = 1
+		retry_interval = 30
+		track = yes
+	}
+
+	accounting {
+		sql_primary
+	}
+}
