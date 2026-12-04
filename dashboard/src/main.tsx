@@ -9,6 +9,7 @@ import { useBusiness, useMe, useMyBusinesses } from './lib/session'
 import {
   AdminAuditPage,
   AdminBusinessesPage,
+  AdminIncidentsPage,
   AdminPlansPage,
   AdminReconciliationPage,
   AdminSummaryPage,
@@ -113,6 +114,7 @@ createRoot(document.getElementById('root')!).render(
               <Route path="reconciliation" element={<AdminReconciliationPage />} />
               <Route path="plans" element={<AdminPlansPage />} />
               <Route path="audit" element={<AdminAuditPage />} />
+              <Route path="incidents" element={<AdminIncidentsPage />} />
             </Route>
             <Route path="*" element={<NotFound />} />
           </Routes>

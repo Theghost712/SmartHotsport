@@ -60,3 +60,29 @@ class OutboxMessage(UUIDModel):
 
     def __str__(self) -> str:
         return f"{self.channel} {self.status} {self.idempotency_key}"
+
+
+class SmsUsage(models.Model):
+    """SMS sent per business per month (FR-167), kept after old outbox rows are removed.
+
+    Messages with no business (sign-up codes, platform notices) are counted under a
+    null business, which is the platform's own cost.
+    """
+
+    business = models.ForeignKey(
+        "tenancy.Business", on_delete=models.PROTECT, null=True, related_name="+"
+    )
+    month = models.DateField()
+    sent = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        db_table = "sms_usage"
+        ordering = ["-month"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["business", "month"], name="sms_usage_once", nulls_distinct=False
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.month:%Y-%m}: {self.sent}"

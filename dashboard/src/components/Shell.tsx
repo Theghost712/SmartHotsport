@@ -154,6 +154,7 @@ export function AdminShell() {
         <NavLink to="/admin/reconciliation">{t('Reconciliation')}</NavLink>
         <NavLink to="/admin/plans">{t('Plans')}</NavLink>
         <NavLink to="/admin/audit">{t('Audit log')}</NavLink>
+        <NavLink to="/admin/incidents">Security incidents</NavLink>
         {!!businesses.data?.length && (
           <>
             <div className="group">My businesses</div>

@@ -125,6 +125,8 @@ def _attempt(message: OutboxMessage) -> None:
         message.sent_at = timezone.now()
         message.provider_message_id = provider_id
         message.last_error = ""
+        if message.channel == OutboxMessage.Channel.SMS:
+            _count_sms(message.business_id, message.sent_at)
     message.save(
         update_fields=[
             "attempts",
@@ -135,3 +137,27 @@ def _attempt(message: OutboxMessage) -> None:
             "next_attempt_at",
         ]
     )
+
+
+def _count_sms(business_id, sent_at) -> None:
+    """Add one to the month's SMS count for the business (FR-167), race-free."""
+    from django.db import connection
+
+    month = timezone.localtime(sent_at).date().replace(day=1)
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            INSERT INTO sms_usage (business_id, month, sent) VALUES (%s, %s, 1)
+            ON CONFLICT ON CONSTRAINT sms_usage_once DO UPDATE SET sent = sms_usage.sent + 1
+            """,
+            [business_id, month],
+        )
+
+
+def sms_usage(business_id, months: int = 12) -> list[dict]:
+    from .models import SmsUsage
+
+    return [
+        {"month": row.month.isoformat()[:7], "sent": row.sent}
+        for row in SmsUsage.objects.filter(business_id=business_id).order_by("-month")[:months]
+    ]

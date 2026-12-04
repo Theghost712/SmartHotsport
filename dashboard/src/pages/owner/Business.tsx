@@ -137,6 +137,7 @@ export function SubscriptionPage() {
   const t = useT()
   const { base, businessId } = useBusiness()
   const sub = useQuery({ queryKey: ['subscription', businessId], queryFn: () => api<Subscription>(`${base}/subscription`) })
+  const sms = useQuery({ queryKey: ['sms-usage', businessId], queryFn: () => api<{ months: { month: string; sent: number }[] }>(`${base}/sms-usage`) })
   const s = sub.data
   return (
     <>
@@ -155,6 +156,16 @@ export function SubscriptionPage() {
           ))}
         </QueryState>
       </div>
+      <section className="panel" style={{ marginTop: '1.25rem' }}>
+        <h2 style={{ marginBottom: '0.75rem' }}>SMS sent</h2>
+        <p className="small muted">Codes, receipts and notices sent to your customers and staff{s?.plan ? `; your plan includes ${s.plan.sms_included_month.toLocaleString('en-US')} a month` : ''}.</p>
+        <QueryState query={sms} isEmpty={!sms.data?.months.length} empty="No SMS sent yet.">
+          <Table rows={sms.data?.months ?? []} rowKey={(r) => r.month} columns={[
+            { label: 'Month', cell: (r) => r.month },
+            { label: 'SMS', cell: (r) => r.sent.toLocaleString('en-US'), numeric: true },
+          ]} />
+        </QueryState>
+      </section>
     </>
   )
 }
