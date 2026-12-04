@@ -39,7 +39,7 @@ def _fill(route: str, business_id) -> str:
     while "<" in path:
         start, end = path.index("<"), path.index(">")
         converter = path[start + 1 : end].split(":")[0]
-        value = str(uuid.uuid4()) if converter == "uuid" else "approve"
+        value = {"uuid": str(uuid.uuid4()), "int": "1"}.get(converter, "approve")
         path = path[:start] + value + path[end + 1 :]
     return "/" + path
 

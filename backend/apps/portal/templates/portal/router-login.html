@@ -1,0 +1,55 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wi-Fi</title>
+<style>
+body { margin: 0; font: 16px/1.4 system-ui, sans-serif; background: #f4f6f8; color: #1d232b; }
+main { max-width: 420px; margin: 40px auto; padding: 16px; }
+input, button { width: 100%; min-height: 48px; font-size: 18px; margin-top: 10px; border-radius: 8px; box-sizing: border-box; }
+input { border: 1px solid #b9c1c9; padding: 10px; }
+button { border: 0; background: #0e7c66; color: #fff; font-weight: 600; }
+.err { color: #b42318; }
+</style>
+</head>
+<body>
+<main>
+<p id="wait">Inafungua... / Opening...</p>
+<form id="local" hidden>
+  <p>Weka namba ya vocha / Enter your voucher code</p>
+  <p class="err">$(error)</p>
+  <input id="code" autocomplete="off" autocapitalize="characters">
+  <button type="submit">Unganisha / Connect</button>
+</form>
+</main>
+<script>
+{% include "portal/_md5.js" %}
+var chapId = '$(chap-id)', chapChallenge = '$(chap-challenge)';
+function binToHex(s) { var o = ""; for (var i = 0; i < s.length; i++) o += ("0" + s.charCodeAt(i).toString(16)).slice(-2); return o; }
+var portal = "{{ portal_url }}?mac=" + encodeURIComponent("$(mac)") + "&ip=" + encodeURIComponent("$(ip)") +
+  "&login=" + encodeURIComponent("$(link-login-only)") + "&dst=" + encodeURIComponent("$(link-orig)") +
+  "&cid=" + binToHex(chapId) + "&cch=" + binToHex(chapChallenge) + "&error=" + encodeURIComponent("$(error)");
+var done = false;
+function local() {
+  if (done) return; done = true;
+  document.getElementById("wait").hidden = true;
+  document.getElementById("local").hidden = false;
+}
+/* Use the SmartHotspot portal when it answers within 4 seconds; otherwise sign in
+   here, so vouchers keep working through the second RADIUS server (SDD 6.6). */
+var probe = new Image();
+probe.onload = function () { if (!done) { done = true; window.location.replace(portal); } };
+probe.onerror = local;
+probe.src = "{{ ping_url }}?t=" + Date.now();
+setTimeout(local, 4000);
+document.getElementById("local").onsubmit = function (e) {
+  e.preventDefault();
+  var code = document.getElementById("code").value.toUpperCase().replace(/[\s-]/g, "");
+  var password = chapId ? md5hex(chapId + code + chapChallenge) : code;
+  window.location.href = "$(link-login-only)?username=" + encodeURIComponent(code) +
+    "&password=" + encodeURIComponent(password) + "&dst=" + encodeURIComponent("$(link-orig)") + "&popup=false";
+};
+</script>
+</body>
+</html>

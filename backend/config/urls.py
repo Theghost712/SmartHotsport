@@ -11,8 +11,11 @@ urlpatterns = [
     path("api/v1/", include("apps.locations.urls")),
     path("api/v1/", include("apps.catalog.urls")),
     path("api/v1/", include("apps.devices.urls")),
+    path("api/v1/", include("apps.vouchers.urls")),
+    path("api/v1/", include("apps.radius.urls")),
     path("api/v1/admin/", include("apps.audit.urls")),
     path("d/setup/<str:token>.rsc", setup_script_download, name="device-setup-download"),
+    path("", include("apps.portal.urls")),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="api-docs"),
 ]

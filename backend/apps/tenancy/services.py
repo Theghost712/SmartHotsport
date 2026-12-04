@@ -43,6 +43,7 @@ _EDITABLE_FIELDS = {
     "tcra_licence_no",
     "tcra_licence_type",
     "tcra_licence_expiry",
+    "portal_color",
 }
 
 

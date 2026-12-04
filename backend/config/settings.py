@@ -60,6 +60,7 @@ INSTALLED_APPS = [
     "apps.vouchers",
     "apps.devices",
     "apps.radius",
+    "apps.portal",
 ]
 
 MIDDLEWARE = [

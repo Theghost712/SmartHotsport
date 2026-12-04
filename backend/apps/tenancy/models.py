@@ -58,6 +58,8 @@ class Business(TimeStampedModel):
     slug = models.SlugField(max_length=80, unique=True)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
     status_reason = models.CharField(max_length=255, blank=True)
+    # Portal branding (FR-069): the one accent colour on the customer pages.
+    portal_color = models.CharField(max_length=7, default="#0E7C66")
     phone = models.CharField(max_length=16)
     email = models.EmailField(max_length=254, blank=True)
     tcra_licence_no = models.CharField(max_length=64, blank=True)
@@ -76,6 +78,10 @@ class Business(TimeStampedModel):
     class Meta:
         db_table = "businesses"
         constraints = [
+            models.CheckConstraint(
+                condition=Q(portal_color__regex=r"^#[0-9A-Fa-f]{6}$"),
+                name="businesses_portal_color_hex",
+            ),
             models.CheckConstraint(
                 condition=Q(status__in=["pending", "active", "suspended", "deactivated"]),
                 name="businesses_status_valid",

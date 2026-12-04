@@ -10,7 +10,7 @@ from one dashboard.
 | --- | --- | --- |
 | 1. Foundation | Accounts, two-factor, businesses and members, tenant isolation, audit log, outbox, CI | Built |
 | 2. MikroTik and RADIUS | WireGuard, device registration, FreeRADIUS, locations, packages | Built; lab router check pending |
-| 3. Vouchers and sessions | Voucher generation and printing, portal voucher login, limits | Planned |
+| 3. Vouchers and sessions | Voucher generation and printing, portal voucher login, limits | Built; lab router check pending |
 | 4. Online payments | Aggregator integration, callbacks, ledger, reconciliation | Planned |
 | 5. Reporting, hardening, pilot | Reports, monitoring, second server, security and load tests | Planned |
 
@@ -33,6 +33,7 @@ backend/            Django project (API, captive portal, background jobs)
   apps/vouchers/    voucher codes, batches, status rules (database trigger)
   apps/devices/     routers, tunnel addresses, set-up scripts, health checks, drivers
   apps/radius/      RADIUS schema and views, sessions, usage roll-up, Disconnect
+  apps/portal/      captive portal pages (Kiswahili first) and the router login page
   tests/            cross-module tests (tenant isolation, FreeRADIUS end to end)
 deploy/freeradius/  FreeRADIUS 3.2 module and virtual servers
 deploy/postgres/    database roles
@@ -58,6 +59,7 @@ celery -A config worker -B -l info     # background jobs (needs Redis)
 ```
 
 - API documentation: http://localhost:8000/api/docs/
+- Captive portal for a location: http://localhost:8000/p/<location-id>/
 - Health check: http://localhost:8000/healthz
 - In development, SMS messages (including one-time codes) are written to the log.
 

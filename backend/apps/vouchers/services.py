@@ -236,3 +236,48 @@ def remaining(voucher: Voucher) -> dict:
         )
         seconds_left, bytes_left = cursor.fetchone()
     return {"seconds_left": seconds_left, "bytes_left": bytes_left}
+
+
+@transaction.atomic
+def create_single(*, actor, business, package_id, request=None) -> Voucher:
+    """One voucher for printing or handing out (FR-047); sold at first login."""
+    package = _usable_package(business, package_id)
+    (voucher,) = new_vouchers(
+        business=business, package=package, count=1, created_by=actor, reason="generated"
+    )
+    audit.record("voucher.created", actor=actor, business=business, obj=voucher, request=request)
+    return voucher
+
+
+def expire_vouchers() -> int:
+    """Mark vouchers past their activation deadline or validity as Expired (SDD 11.1)."""
+    now = timezone.now()
+    due = list(
+        Voucher.all_objects.filter(
+            status__in=[Voucher.Status.AVAILABLE, Voucher.Status.ALLOCATED, Voucher.Status.SOLD],
+            first_login_at__isnull=True,
+            activation_deadline_at__lte=now,
+        ).values_list("id", flat=True)[:5000]
+    ) + list(
+        Voucher.all_objects.filter(status=Voucher.Status.ACTIVE, expires_at__lte=now).values_list(
+            "id", flat=True
+        )[:5000]
+    )
+    expired = 0
+    for voucher_id in due:
+        with transaction.atomic():
+            voucher = (
+                Voucher.all_objects.select_for_update(skip_locked=True)
+                .filter(pk=voucher_id)
+                .first()
+            )
+            if voucher is None or voucher.status not in (
+                Voucher.Status.AVAILABLE,
+                Voucher.Status.ALLOCATED,
+                Voucher.Status.SOLD,
+                Voucher.Status.ACTIVE,
+            ):
+                continue
+            change_status(voucher, Voucher.Status.EXPIRED, reason="expired")
+            expired += 1
+    return expired
