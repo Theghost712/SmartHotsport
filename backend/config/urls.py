@@ -20,6 +20,7 @@ urlpatterns = [
     path("api/v1/", include("apps.payments.urls")),
     path("api/v1/", include("apps.customers.urls")),
     path("api/v1/", include("apps.reporting.urls")),
+    path("api/v1/", include("apps.incidents.urls")),
     path("api/v1/admin/", include("apps.audit.urls")),
     path("d/setup/<str:token>.rsc", setup_script_download, name="device-setup-download"),
     path("webhooks/payments/<slug:provider>/", payment_webhook, name="payment-webhook"),

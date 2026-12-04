@@ -268,3 +268,81 @@ export function AdminAuditPage() {
     </>
   )
 }
+
+type Incident = {
+  id: string
+  title: string
+  description: string
+  severity: string
+  status: string
+  personal_data_involved: boolean
+  detected_at: string
+  commission_notified_at: string | null
+  businesses_notified_at: string | null
+  business_ids: string[]
+}
+
+export function AdminIncidentsPage() {
+  const client = useQueryClient()
+  const incidents = usePaged<Incident>(['incidents'], '/api/v1/admin/incidents')
+  const businesses = usePaged<Business>(['admin-businesses', 'active'], '/api/v1/admin/businesses?status=active')
+  const [form, setForm] = useState(() => ({ title: '', description: '', severity: 'medium', personal_data_involved: false, detected_at: new Date().toISOString().slice(0, 16), business_ids: [] as string[] }))
+  const refresh = () => client.invalidateQueries({ queryKey: ['incidents'] })
+  const create = useMutation({
+    mutationFn: () => api('/api/v1/admin/incidents', { method: 'POST', body: { ...form, detected_at: new Date(form.detected_at).toISOString() } }),
+    onSuccess: () => { refresh(); setForm({ ...form, title: '', description: '' }) },
+  })
+  const change = useMutation({ mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) => api(`/api/v1/admin/incidents/${id}`, { method: 'PATCH', body }), onSuccess: refresh })
+  const notify = useMutation({ mutationFn: ({ id, message }: { id: string; message: string }) => api(`/api/v1/admin/incidents/${id}/notify`, { method: 'POST', body: { message } }), onSuccess: refresh })
+  return (
+    <>
+      <PageHead title="Security incidents" intro="Record any data security incident, contain it, tell the Commission where personal data is involved, and tell the businesses affected (FR-172)." />
+      <div className="grid-2">
+        <div className="panel">
+          <ErrorNote error={change.error ?? notify.error} />
+          <QueryState query={incidents} isEmpty={!incidents.rows.length} empty="No incidents recorded.">
+            <Table rows={incidents.rows} rowKey={(r) => r.id} columns={[
+              { label: 'Detected', cell: (r) => when(r.detected_at) },
+              { label: 'Incident', cell: (r) => <><strong>{r.title}</strong><div className="small muted">{r.severity}{r.personal_data_involved ? ', personal data' : ''} · {r.business_ids.length} businesses</div></> },
+              { label: 'Status', cell: (r) => <Status value={r.status} /> },
+              {
+                label: '',
+                cell: (r) => (
+                  <div className="row">
+                    {r.status === 'open' && <button onClick={() => change.mutate({ id: r.id, body: { status: 'contained' } })}>Contained</button>}
+                    {r.status !== 'closed' && <button onClick={() => change.mutate({ id: r.id, body: { status: 'closed' } })}>Close</button>}
+                    {!r.commission_notified_at && r.personal_data_involved && <button onClick={() => change.mutate({ id: r.id, body: { commission_notified: true } })}>Commission told</button>}
+                    {!!r.business_ids.length && <button onClick={() => { const message = prompt('Message to the owners (what happened, what it means for them, what to do):'); if (message) notify.mutate({ id: r.id, message }) }}>{r.businesses_notified_at ? 'Notify again' : 'Notify owners'}</button>}
+                  </div>
+                ),
+              },
+            ]} />
+          </QueryState>
+        </div>
+        <form className="panel form" onSubmit={(e) => { e.preventDefault(); create.mutate() }}>
+          <h2>Record an incident</h2>
+          <ErrorNote error={create.error} />
+          <Field label="Title"><input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required /></Field>
+          <Field label="What happened"><textarea rows={4} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} required /></Field>
+          <Field label="Severity">
+            <select value={form.severity} onChange={(e) => setForm({ ...form, severity: e.target.value })}>
+              {['low', 'medium', 'high', 'critical'].map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </Field>
+          <Field label="Detected"><input type="datetime-local" value={form.detected_at} onChange={(e) => setForm({ ...form, detected_at: e.target.value })} /></Field>
+          <label className="check"><input type="checkbox" checked={form.personal_data_involved} onChange={(e) => setForm({ ...form, personal_data_involved: e.target.checked })} /> Personal data involved</label>
+          <fieldset style={{ border: 0, padding: 0 }}>
+            <legend style={{ fontWeight: 700 }}>Businesses affected</legend>
+            {businesses.rows.map((b) => (
+              <label key={b.id} className="check">
+                <input type="checkbox" checked={form.business_ids.includes(b.id)} onChange={(e) => setForm({ ...form, business_ids: e.target.checked ? [...form.business_ids, b.id] : form.business_ids.filter((x) => x !== b.id) })} />
+                {b.name}
+              </label>
+            ))}
+          </fieldset>
+          <div><button className="primary" disabled={create.isPending}>Record incident</button></div>
+        </form>
+      </div>
+    </>
+  )
+}

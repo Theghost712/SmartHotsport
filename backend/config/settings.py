@@ -68,6 +68,7 @@ INSTALLED_APPS = [
     "apps.reporting",
     "apps.retention",
     "apps.monitoring",
+    "apps.incidents",
 ]
 
 MIDDLEWARE = [
@@ -201,6 +202,7 @@ SPECTACULAR_SETTINGS = {
         "MerchantAccountStatusEnum": "apps.payments.models.MerchantAccount.Status",
         "ReconciliationRunStatusEnum": "apps.payments.models.ReconciliationRun.Status",
         "ReconciliationItemStatusEnum": "apps.payments.models.ReconciliationItem.Status",
+        "IncidentStatusEnum": "apps.incidents.models.SecurityIncident.Status",
     },
 }
 
