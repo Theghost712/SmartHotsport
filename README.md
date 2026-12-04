@@ -1,1 +1,74 @@
-# SmartHotsport
+# SmartHotspot
+
+SmartHotspot is a multi-tenant platform that lets Wi-Fi hotspot businesses in Tanzania
+sell internet access by voucher and mobile money, and manage their MikroTik routers
+from one dashboard.
+
+## Status
+
+| Phase | Scope | State |
+| --- | --- | --- |
+| 1. Foundation | Accounts, two-factor, businesses and members, tenant isolation, audit log, outbox, CI | In progress |
+| 2. MikroTik and RADIUS | WireGuard, device registration, FreeRADIUS, locations, packages | Planned |
+| 3. Vouchers and sessions | Voucher generation and printing, portal voucher login, limits | Planned |
+| 4. Online payments | Aggregator integration, callbacks, ledger, reconciliation | Planned |
+| 5. Reporting, hardening, pilot | Reports, monitoring, second server, security and load tests | Planned |
+
+Requirements and design live in the SmartHotspot SRS v1.1 and Software Design
+Document v1.0; section numbers in code comments (for example "SDD 10.3") refer to
+those documents.
+
+## Repository layout
+
+```
+backend/            Django project (API, captive portal, background jobs)
+  config/           settings and URLs
+  apps/core/        shared pieces: errors, logging, encryption, phone numbers, rate limits
+  apps/accounts/    users, one-time codes, login, two-factor
+  apps/tenancy/     businesses, members, per-request business access
+  apps/audit/       append-only audit log
+  apps/notifications/  outbox for SMS and email
+  tests/            cross-module tests (tenant isolation)
+.github/workflows/  CI
+docker-compose.yml  local PostgreSQL and Redis
+```
+
+## Local development
+
+Requirements: Python 3.12+, Docker (or a local PostgreSQL 16 and Redis).
+
+```sh
+docker compose up -d                      # PostgreSQL and Redis
+cd backend
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements-dev.txt
+cp .env.example .env                      # then load it, e.g. with direnv or `set -a; . ./.env`
+python manage.py migrate
+python manage.py create_super_admin --phone 0754000000 --full-name "Your Name"
+python manage.py runserver
+```
+
+- API documentation: http://localhost:8000/api/docs/
+- Health check: http://localhost:8000/healthz
+- In development, SMS messages (including one-time codes) are written to the log.
+
+## Checks
+
+```sh
+cd backend
+ruff check . && ruff format --check .
+python manage.py makemigrations --check --dry-run
+python -m pytest
+```
+
+CI runs the same checks on every pull request, including the tenant isolation suite
+in `backend/tests/test_tenant_isolation.py`, which calls every business endpoint as a
+member of another business and expects 404.
+
+## Conventions
+
+- Business logic lives in each app's `services.py`; views stay thin.
+- Tenant-owned models inherit `TenantScopedModel`: `Model.objects` refuses queries
+  without `.for_business(...)`. `Model.all_objects` is for deliberate cross-tenant code.
+- Every error response has the shape `{"error": {"code", "message", "details"}}`.
+- Money is stored as whole TZS integers; times are stored in UTC.
