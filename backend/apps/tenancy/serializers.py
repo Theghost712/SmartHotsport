@@ -19,6 +19,7 @@ class BusinessSerializer(serializers.ModelSerializer):
             "tcra_licence_no",
             "tcra_licence_type",
             "tcra_licence_expiry",
+            "portal_color",
             "approved_at",
             "created_at",
         ]
@@ -40,6 +41,7 @@ class BusinessRegisterSerializer(serializers.Serializer):
     tcra_licence_no = serializers.CharField(max_length=64, required=False, allow_blank=True)
     tcra_licence_type = serializers.CharField(max_length=64, required=False, allow_blank=True)
     tcra_licence_expiry = serializers.DateField(required=False, allow_null=True)
+    portal_color = serializers.RegexField(r"^#[0-9A-Fa-f]{6}$", required=False)
     accept_dpa = serializers.BooleanField()
 
 
