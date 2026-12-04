@@ -3,6 +3,7 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 from apps.core.views import healthz
 from apps.devices.views import setup_script_download
+from apps.payments.views import payment_webhook
 
 urlpatterns = [
     path("healthz", healthz, name="healthz"),
@@ -13,8 +14,11 @@ urlpatterns = [
     path("api/v1/", include("apps.devices.urls")),
     path("api/v1/", include("apps.vouchers.urls")),
     path("api/v1/", include("apps.radius.urls")),
+    path("api/v1/", include("apps.payments.urls")),
+    path("api/v1/", include("apps.customers.urls")),
     path("api/v1/admin/", include("apps.audit.urls")),
     path("d/setup/<str:token>.rsc", setup_script_download, name="device-setup-download"),
+    path("webhooks/payments/<slug:provider>/", payment_webhook, name="payment-webhook"),
     path("", include("apps.portal.urls")),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="api-docs"),

@@ -10,6 +10,8 @@ urlpatterns = [
         views.api_voucher_remaining,
         name="portal-voucher-remaining",
     ),
+    path("p/api/payments", views.api_payment_start, name="portal-payment-start"),
+    path("p/api/payments/<str:reference>", views.api_payment_status, name="portal-payment-status"),
     path("p/<uuid:location_id>/", views.portal_page, name="portal-page"),
     path("p/<uuid:location_id>/terms", views.terms_page, name="portal-terms"),
     path(

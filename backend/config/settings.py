@@ -61,6 +61,9 @@ INSTALLED_APPS = [
     "apps.devices",
     "apps.radius",
     "apps.portal",
+    "apps.customers",
+    "apps.ledger",
+    "apps.payments",
 ]
 
 MIDDLEWARE = [
@@ -186,6 +189,11 @@ SPECTACULAR_SETTINGS = {
         "DeviceStatusEnum": "apps.devices.models.NetworkDevice.Status",
         "VoucherStatusEnum": "apps.vouchers.models.Voucher.Status",
         "PackageWriteStatusEnum": [("active", "active"), ("inactive", "inactive")],
+        "PaymentStatusEnum": "apps.payments.models.Payment.Status",
+        "RefundStatusEnum": "apps.payments.models.Refund.Status",
+        "MerchantAccountStatusEnum": "apps.payments.models.MerchantAccount.Status",
+        "ReconciliationRunStatusEnum": "apps.payments.models.ReconciliationRun.Status",
+        "ReconciliationItemStatusEnum": "apps.payments.models.ReconciliationItem.Status",
     },
 }
 
@@ -276,6 +284,21 @@ DEVICE_DRIVER_MODE = env("DEVICE_DRIVER_MODE", "fake" if DJANGO_ENV == "test" el
 # Sessions (SDD 6.3).
 RADIUS_INTERIM_SECONDS = 5 * 60
 RADIUS_STALE_AFTER_SECONDS = 15 * 60
+
+# --- Payments (SDD 7.1 to 7.5, 8.4, 8.5) ----------------------------------------
+# Adapters switched on, by the name used in webhook URLs and merchant accounts. The
+# fake provider is for tests, demos and the lab; production lists only real adapters.
+_DEFAULT_PROVIDERS = "" if IS_PRODUCTION else "fake=apps.payments.providers.fake.FakeProvider"
+PAYMENT_PROVIDERS = dict(
+    item.split("=", 1) for item in env_list("PAYMENT_PROVIDERS", _DEFAULT_PROVIDERS) if item
+)
+FAKE_PROVIDER_SECRET = env("FAKE_PROVIDER_SECRET", "dev-fake-provider-secret")
+PAYMENT_TIMEOUT_SECONDS = 5 * 60  # SDD 7.3: Pending over 5 minutes becomes Expired
+PAYMENT_START_LIMIT = 5  # per 10 minutes per device and per number (SDD 10.6)
+ACTIVATION_FIRST_CHECK_SECONDS = 15
+ACTIVATION_RETRY_SECONDS = 30
+ACTIVATION_GIVE_UP_SECONDS = 10 * 60
+PRIVACY_POLICY_VERSION = env("PRIVACY_POLICY_VERSION", "2026-12")
 
 LOGGING = {
     "version": 1,

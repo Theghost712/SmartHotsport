@@ -11,7 +11,7 @@ from one dashboard.
 | 1. Foundation | Accounts, two-factor, businesses and members, tenant isolation, audit log, outbox, CI | Built |
 | 2. MikroTik and RADIUS | WireGuard, device registration, FreeRADIUS, locations, packages | Built; lab router check pending |
 | 3. Vouchers and sessions | Voucher generation and printing, portal voucher login, limits | Built; lab router check pending |
-| 4. Online payments | Aggregator integration, callbacks, ledger, reconciliation | Planned |
+| 4. Online payments | Provider interface, callbacks, refunds, ledger, reconciliation, customers | Built with a fake provider; real aggregator adapter waits for the aggregator choice |
 | 5. Reporting, hardening, pilot | Reports, monitoring, second server, security and load tests | Planned |
 
 Requirements and design live in the SmartHotspot SRS v1.1 and Software Design
@@ -34,6 +34,9 @@ backend/            Django project (API, captive portal, background jobs)
   apps/devices/     routers, tunnel addresses, set-up scripts, health checks, drivers
   apps/radius/      RADIUS schema and views, sessions, usage roll-up, Disconnect
   apps/portal/      captive portal pages (Kiswahili first) and the router login page
+  apps/customers/   buyers' numbers, consent, block, export and deletion
+  apps/payments/    merchant accounts, purchases, callbacks, refunds, activation, reconciliation
+  apps/ledger/      double-entry ledger with database-checked balance
   tests/            cross-module tests (tenant isolation, FreeRADIUS end to end)
 deploy/freeradius/  FreeRADIUS 3.2 module and virtual servers
 deploy/postgres/    database roles
