@@ -125,3 +125,96 @@ def sent_codes(phone: str) -> list[str]:
         if match:
             codes.append(match.group(1))
     return codes
+
+
+# --- Network and catalogue fixtures (phase 2) -------------------------------------
+
+
+@pytest.fixture
+def make_location():
+    from apps.locations.models import Location
+
+    def _make(business, *, name=None, status="active"):
+        return Location.objects.create(
+            business=business,
+            name=name or f"Site {next(_phone_numbers)}",
+            address="Mwenge, Dar es Salaam",
+            status=status,
+        )
+
+    return _make
+
+
+@pytest.fixture
+def make_package():
+    from apps.catalog.models import Package, PackageLocation
+
+    def _make(business, *, locations=(), **overrides):
+        values = {
+            "name": "Standard",
+            "price_tzs": 1000,
+            "usage_seconds": 3 * 3600,
+            "time_counting": "connected",
+            "validity_seconds": 24 * 3600,
+            "download_kbps": 2048,
+            "upload_kbps": 1024,
+            "device_limit": 1,
+        }
+        values.update(overrides)
+        package = Package.objects.create(business=business, **values)
+        for location in locations:
+            PackageLocation.objects.create(business=business, package=package, location=location)
+        return package
+
+    return _make
+
+
+@pytest.fixture
+def make_device():
+    from apps.devices.addressing import address_for, next_host_index
+    from apps.devices.models import NetworkDevice
+
+    def _make(business, location, *, status="online", name="Router 1"):
+        index = next_host_index()
+        return NetworkDevice.objects.create(
+            business=business,
+            location=location,
+            name=name,
+            status=status,
+            host_index=index,
+            tunnel_ip=address_for(index, 1),
+            tunnel_ip_secondary=address_for(index, 2),
+            wg_public_key="x" * 44,
+        )
+
+    return _make
+
+
+@pytest.fixture
+def make_voucher():
+    from apps.vouchers.services import new_vouchers
+
+    def _make(business, package, *, status="available", channel=None, count=1):
+        vouchers = new_vouchers(
+            business=business, package=package, count=count, status=status, channel=channel
+        )
+        return vouchers[0] if count == 1 else vouchers
+
+    return _make
+
+
+@pytest.fixture
+def hotspot(make_business, make_location, make_package, make_device, make_voucher):
+    """A business with one location, one router, one package offered there and a voucher."""
+
+    class Hotspot:
+        pass
+
+    spot = Hotspot()
+    spot.business = make_business()
+    spot.owner = BusinessMember.objects.for_business(spot.business).get().user
+    spot.location = make_location(spot.business)
+    spot.device = make_device(spot.business, spot.location)
+    spot.package = make_package(spot.business, locations=[spot.location])
+    spot.voucher = make_voucher(spot.business, spot.package)
+    return spot

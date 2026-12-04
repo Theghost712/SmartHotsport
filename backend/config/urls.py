@@ -2,12 +2,17 @@ from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 from apps.core.views import healthz
+from apps.devices.views import setup_script_download
 
 urlpatterns = [
     path("healthz", healthz, name="healthz"),
     path("api/v1/auth/", include("apps.accounts.urls")),
     path("api/v1/", include("apps.tenancy.urls")),
+    path("api/v1/", include("apps.locations.urls")),
+    path("api/v1/", include("apps.catalog.urls")),
+    path("api/v1/", include("apps.devices.urls")),
     path("api/v1/admin/", include("apps.audit.urls")),
+    path("d/setup/<str:token>.rsc", setup_script_download, name="device-setup-download"),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="api-docs"),
 ]

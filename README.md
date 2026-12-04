@@ -8,8 +8,8 @@ from one dashboard.
 
 | Phase | Scope | State |
 | --- | --- | --- |
-| 1. Foundation | Accounts, two-factor, businesses and members, tenant isolation, audit log, outbox, CI | In progress |
-| 2. MikroTik and RADIUS | WireGuard, device registration, FreeRADIUS, locations, packages | Planned |
+| 1. Foundation | Accounts, two-factor, businesses and members, tenant isolation, audit log, outbox, CI | Built |
+| 2. MikroTik and RADIUS | WireGuard, device registration, FreeRADIUS, locations, packages | Built; lab router check pending |
 | 3. Vouchers and sessions | Voucher generation and printing, portal voucher login, limits | Planned |
 | 4. Online payments | Aggregator integration, callbacks, ledger, reconciliation | Planned |
 | 5. Reporting, hardening, pilot | Reports, monitoring, second server, security and load tests | Planned |
@@ -28,7 +28,15 @@ backend/            Django project (API, captive portal, background jobs)
   apps/tenancy/     businesses, members, per-request business access
   apps/audit/       append-only audit log
   apps/notifications/  outbox for SMS and email
-  tests/            cross-module tests (tenant isolation)
+  apps/locations/   hotspot sites
+  apps/catalog/     packages and where they are offered
+  apps/vouchers/    voucher codes, batches, status rules (database trigger)
+  apps/devices/     routers, tunnel addresses, set-up scripts, health checks, drivers
+  apps/radius/      RADIUS schema and views, sessions, usage roll-up, Disconnect
+  tests/            cross-module tests (tenant isolation, FreeRADIUS end to end)
+deploy/freeradius/  FreeRADIUS 3.2 module and virtual servers
+deploy/postgres/    database roles
+docs/adr/           design decisions made during the build
 .github/workflows/  CI
 docker-compose.yml  local PostgreSQL and Redis
 ```
@@ -46,6 +54,7 @@ cp .env.example .env                      # then load it, e.g. with direnv or `s
 python manage.py migrate
 python manage.py create_super_admin --phone 0754000000 --full-name "Your Name"
 python manage.py runserver
+celery -A config worker -B -l info     # background jobs (needs Redis)
 ```
 
 - API documentation: http://localhost:8000/api/docs/

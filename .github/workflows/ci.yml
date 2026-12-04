@@ -63,3 +63,51 @@ jobs:
 
       - name: Tests (including the tenant isolation suite)
         run: python -m pytest
+
+  radius:
+    # FreeRADIUS 3.2 with deploy/freeradius/ against the real schema (SDD 6, phase 2 gate).
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: smarthotspot
+          POSTGRES_USER: smarthotspot
+          POSTGRES_PASSWORD: smarthotspot
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U smarthotspot"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DJANGO_ENV: test
+      DB_HOST: localhost
+      DB_NAME: smarthotspot
+      DB_USER: smarthotspot
+      DB_PASSWORD: smarthotspot
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install FreeRADIUS
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+            freeradius freeradius-postgresql freeradius-utils
+          sudo systemctl stop freeradius || true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: RADIUS end-to-end tests
+        run: sudo -E env "PATH=$PATH" python -m pytest tests/test_freeradius_integration.py -v

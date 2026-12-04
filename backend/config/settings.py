@@ -55,6 +55,11 @@ INSTALLED_APPS = [
     "apps.audit",
     "apps.notifications",
     "apps.tenancy",
+    "apps.locations",
+    "apps.catalog",
+    "apps.vouchers",
+    "apps.devices",
+    "apps.radius",
 ]
 
 MIDDLEWARE = [
@@ -173,6 +178,14 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "Multi-tenant hotspot management and voucher sales platform.",
     "VERSION": "0.1.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    "ENUM_NAME_OVERRIDES": {
+        "BusinessStatusEnum": "apps.tenancy.models.Business.Status",
+        "LocationStatusEnum": "apps.locations.models.Location.Status",
+        "PackageStatusEnum": "apps.catalog.models.Package.Status",
+        "DeviceStatusEnum": "apps.devices.models.NetworkDevice.Status",
+        "VoucherStatusEnum": "apps.vouchers.models.Voucher.Status",
+        "PackageWriteStatusEnum": [("active", "active"), ("inactive", "inactive")],
+    },
 }
 
 # --- SmartHotspot settings -------------------------------------------------
@@ -207,6 +220,61 @@ NOTIFICATIONS_BACKEND = env(
     if DJANGO_ENV == "test"
     else "apps.notifications.backends.ConsoleBackend",
 )
+
+# --- Background jobs (SDD 11) ------------------------------------------------
+
+CELERY_BROKER_URL = env("CELERY_BROKER_URL", REDIS_URL or "redis://localhost:6379/1")
+CELERY_TASK_ACKS_LATE = True  # a crashed worker's task is retried (SDD 11.2)
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+CELERY_TASK_IGNORE_RESULT = True
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_TASK_ALWAYS_EAGER = DJANGO_ENV == "test"
+
+# --- Network: WireGuard, RADIUS and routers (SDD 6.4) ------------------------
+
+# Public URL of the captive portal, also put in every router's walled garden.
+PORTAL_BASE_URL = env("PORTAL_BASE_URL", "http://localhost:8000").rstrip("/")
+# Hosts (and optional fixed IP addresses) routers must reach before login.
+PORTAL_WALLED_GARDEN_HOSTS = env_list("PORTAL_WALLED_GARDEN_HOSTS")
+PORTAL_WALLED_GARDEN_IPS = env_list("PORTAL_WALLED_GARDEN_IPS")
+
+WIREGUARD_SERVERS = [
+    {
+        "number": 1,
+        "network": "10.88.0.0/16",
+        "address": "10.88.0.1",
+        "endpoint": env("WG_SERVER1_ENDPOINT", "server1.example.invalid"),
+        "port": int(env("WG_SERVER1_PORT", "51820")),
+        "public_key": env("WG_SERVER1_PUBLIC_KEY", ""),
+    },
+    {
+        "number": 2,
+        "network": "10.89.0.0/16",
+        "address": "10.89.0.1",
+        "endpoint": env("WG_SERVER2_ENDPOINT", "server2.example.invalid"),
+        "port": int(env("WG_SERVER2_PORT", "51820")),
+        "public_key": env("WG_SERVER2_PUBLIC_KEY", ""),
+    },
+]
+WIREGUARD_KEEPALIVE_SECONDS = 25
+
+# Key that FreeRADIUS and Django share to read router RADIUS secrets, which are
+# stored with pgcrypto because FreeRADIUS must read them (docs/adr/0001).
+RADIUS_SECRET_KEY = env("RADIUS_SECRET_KEY", "" if IS_PRODUCTION else "dev-radius-secret-key")
+if IS_PRODUCTION and not RADIUS_SECRET_KEY:
+    raise ImproperlyConfigured("RADIUS_SECRET_KEY must be set in production")
+
+RADIUS_COA_PORT = 1700  # RouterOS default for Disconnect and CoA (SDD 6.4)
+ROUTEROS_API_PORT = 8728
+ROUTEROS_API_USER = "smarthotspot"
+DEVICE_SETUP_TOKEN_TTL_SECONDS = 24 * 60 * 60
+DEVICE_OFFLINE_AFTER_MISSES = 3
+# "fake" replaces router calls with an in-memory driver (tests and local demos).
+DEVICE_DRIVER_MODE = env("DEVICE_DRIVER_MODE", "fake" if DJANGO_ENV == "test" else "live")
+
+# Sessions (SDD 6.3).
+RADIUS_INTERIM_SECONDS = 5 * 60
+RADIUS_STALE_AFTER_SECONDS = 15 * 60
 
 LOGGING = {
     "version": 1,
