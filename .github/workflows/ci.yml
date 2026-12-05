@@ -146,3 +146,26 @@ jobs:
       - name: Build
         run: npm run build
 
+  images:
+    # SDD 12.4: every pull request builds the release images (they are pushed only on a tag).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Backend image
+        run: docker build -t smarthotspot-backend:ci backend
+      - name: Nginx image with the dashboard
+        run: docker build -f deploy/compose/nginx.Dockerfile -t smarthotspot-nginx:ci .
+      - name: Backend image starts and answers its health check
+        run: |
+          docker network create ci
+          docker run -d --name db --network ci -e POSTGRES_DB=smarthotspot \
+            -e POSTGRES_USER=smarthotspot -e POSTGRES_PASSWORD=smarthotspot postgres:16
+          for i in $(seq 1 30); do docker exec db pg_isready -U smarthotspot && break; sleep 1; done
+          ENV="-e DJANGO_SECRET_KEY=ci-only-secret -e RADIUS_SECRET_KEY=ci-only \
+            -e SMARTHOTSPOT_ENCRYPTION_KEYS=ci:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY= \
+            -e DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1 -e DB_HOST=db -e DB_PASSWORD=smarthotspot"
+          docker run --rm --network ci $ENV smarthotspot-backend:ci python manage.py migrate --noinput
+          docker run -d --name web --network ci -p 8000:8000 $ENV smarthotspot-backend:ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/healthz && exit 0; sleep 1; done
+          docker logs web; exit 1
+
