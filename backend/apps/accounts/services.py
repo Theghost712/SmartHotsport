@@ -318,10 +318,16 @@ def start_totp_setup(user: User, request=None) -> dict:
     with transaction.atomic():
         # Two set-ups at once (a double click, two tabs) take turns on the user's row, so the
         # later one replaces the earlier secret instead of failing on the one-device rule.
-        User.objects.select_for_update().filter(pk=user.pk).first()
-        TotpDevice.objects.filter(user=user, confirmed_at__isnull=True).delete()
+        locked = User.objects.select_for_update().get(pk=user.pk)
+        # Re-check under the lock: a confirmation that landed after the check above must
+        # still block a new secret, or the insert below fails on the one-device rule.
+        if TotpDevice.objects.filter(user=locked, confirmed_at__isnull=False).exists():
+            raise ServiceError(
+                "totp_already_enabled", "Two-factor is already turned on.", status_code=409
+            )
+        TotpDevice.objects.filter(user=locked, confirmed_at__isnull=True).delete()
         TotpDevice.objects.create(
-            user=user, secret_enc=crypto.encrypt(secret, context=f"totp:{user.id}")
+            user=locked, secret_enc=crypto.encrypt(secret, context=f"totp:{locked.id}")
         )
         audit.record("user.totp_setup_started", actor=user, obj=user, request=request)
     uri = pyotp.TOTP(secret).provisioning_uri(name=user.phone, issuer_name=settings.TOTP_ISSUER)

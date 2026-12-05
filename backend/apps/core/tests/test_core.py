@@ -206,3 +206,39 @@ class TestUuidParam:
             uuid_param("not-a-uuid", "voucher_id")
         assert exc.value.status_code == 400
         assert "voucher_id" in exc.value.details
+
+
+class TestProductionProxySetting:
+    """Production must name Nginx's address, or every client shares one IP (see settings.py)."""
+
+    BASE = {
+        "DJANGO_ENV": "production",
+        "DJANGO_SECRET_KEY": "x" * 50,
+        "SMARTHOTSPOT_ENCRYPTION_KEYS": "k1:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+        "RADIUS_SECRET_KEY": "abc123",
+        "METRICS_TOKEN": "metrics-token",
+    }
+
+    def _import_settings(self, extra):
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        backend = Path(__file__).resolve().parents[3]
+        return subprocess.run(  # noqa: S603 (fixed command, our own interpreter)
+            [sys.executable, "-c", "import config.settings"],
+            cwd=backend,
+            capture_output=True,
+            text=True,
+            env={"PATH": "/usr/bin:/bin", **self.BASE, **extra},
+            timeout=60,
+        )
+
+    def test_production_refuses_to_start_without_a_proxy_address(self):
+        result = self._import_settings({})
+        assert result.returncode != 0
+        assert "TRUSTED_PROXY_NETWORKS must be set in production" in result.stderr
+
+    def test_production_starts_when_the_proxy_address_is_set(self):
+        result = self._import_settings({"TRUSTED_PROXY_NETWORKS": "172.28.0.10/32"})
+        assert result.returncode == 0, result.stderr[-500:]

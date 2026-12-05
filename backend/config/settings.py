@@ -49,6 +49,10 @@ ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,testserver
 # Proxies whose X-Real-IP header is believed (the Nginx container in production).
 # Leave empty only where nothing sits in front of Django. See TrustedProxyClientIpMiddleware.
 TRUSTED_PROXY_NETWORKS = env_list("TRUSTED_PROXY_NETWORKS")
+if IS_PRODUCTION and not TRUSTED_PROXY_NETWORKS:
+    # Behind Nginx every client would otherwise share Nginx's address, so one user's
+    # failed sign-ins would lock out everyone (apps/accounts/services.py).
+    raise ImproperlyConfigured("TRUSTED_PROXY_NETWORKS must be set in production (Nginx's address)")
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
 INSTALLED_APPS = [

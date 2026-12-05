@@ -331,3 +331,22 @@ def test_two_factor_setups_at_the_same_time_do_not_fail(make_user, monkeypatch):
     assert errors == []
     assert len(results) == 2
     assert TotpDevice.objects.filter(user=user, confirmed_at__isnull=True).count() == 1
+
+
+def test_setup_after_a_confirmation_that_raced_the_check_is_refused(make_user, monkeypatch):
+    """The enabled-check runs before the lock; a device confirmed in between must still block."""
+    from unittest.mock import PropertyMock, patch
+
+    from apps.accounts import services
+    from apps.accounts.models import TotpDevice
+
+    user = make_user(platform_role=User.PlatformRole.SUPER_ADMIN)
+    # The earlier check sees "not enabled" but a confirmed device already exists.
+    confirmed = TotpDevice.objects.create(user=user, secret_enc="enc", confirmed_at=timezone.now())
+    with patch.object(User, "two_factor_enabled", new_callable=PropertyMock, return_value=False):
+        with pytest.raises(services.ServiceError) as exc:
+            services.start_totp_setup(user)
+    assert exc.value.status_code == 409
+    assert exc.value.code == "totp_already_enabled"
+    # The confirmed device is untouched, and no unconfirmed one was added.
+    assert TotpDevice.objects.get(user=user).pk == confirmed.pk
