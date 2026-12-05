@@ -60,6 +60,9 @@ class Business(TimeStampedModel):
     status_reason = models.CharField(max_length=255, blank=True)
     # Portal branding (FR-069): the one accent colour on the customer pages.
     portal_color = models.CharField(max_length=7, default="#0E7C66")
+    # Re-encoded PNG, at most 480 x 160 (FR-069, SDD 10.5); served by the portal.
+    logo_png = models.BinaryField(null=True, blank=True, editable=False)
+    logo_updated_at = models.DateTimeField(null=True, blank=True)
     phone = models.CharField(max_length=16)
     email = models.EmailField(max_length=254, blank=True)
     tcra_licence_no = models.CharField(max_length=64, blank=True)

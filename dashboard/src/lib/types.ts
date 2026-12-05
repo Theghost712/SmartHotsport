@@ -24,6 +24,7 @@ export type Business = {
   tcra_licence_type: string
   tcra_licence_expiry: string | null
   portal_color: string
+  logo_updated_at: string | null
   approved_at: string | null
   created_at: string
   role?: Role

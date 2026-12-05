@@ -100,3 +100,19 @@ export function nextPath(url: string | null): string | null {
   const parsed = new URL(url, window.location.origin)
   return parsed.pathname + parsed.search
 }
+
+/** Upload one file as multipart form data (the portal logo). */
+export async function upload(path: string, field: string, file: File, method = 'PUT'): Promise<void> {
+  const body = new FormData()
+  body.append(field, file)
+  const response = await fetch(path, {
+    method,
+    body,
+    credentials: 'same-origin',
+    headers: { 'X-CSRFToken': await csrfToken(), Accept: 'application/json' },
+  })
+  if (!response.ok) {
+    const data = safeJson(await response.text()) as { error?: { code?: string; message?: string } } | null
+    throw new ApiError(response.status, data?.error?.code ?? 'upload_failed', data?.error?.message ?? 'The upload failed.')
+  }
+}

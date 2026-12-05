@@ -41,6 +41,7 @@ footer a { color: var(--muted); }
 <body>
 <header>
   <a href="?{{ other_lang_query }}">{{ t.language }}</a>
+  {% if logo_url %}<img src="{{ logo_url }}" alt="" height="48" style="max-width:60%;height:48px;object-fit:contain;display:block;margin:0 auto .4rem">{% endif %}
   <h1>{{ business.name }}</h1>
   <p>{{ location.name }}</p>
 </header>
