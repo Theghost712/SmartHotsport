@@ -242,3 +242,35 @@ class TestProductionProxySetting:
     def test_production_starts_when_the_proxy_address_is_set(self):
         result = self._import_settings({"TRUSTED_PROXY_NETWORKS": "172.28.0.10/32"})
         assert result.returncode == 0, result.stderr[-500:]
+
+
+class TestApiExceptionHandler:
+    """Every API error has the one shape, including bugs and Django's own 404/403."""
+
+    @staticmethod
+    def _handle(exc):
+        from apps.core.exceptions import api_exception_handler
+
+        return api_exception_handler(exc, {})
+
+    def test_unexpected_error_is_a_shaped_500_without_details(self):
+        response = self._handle(RuntimeError("secret database detail"))
+        assert response.status_code == 500
+        body = response.data["error"]
+        assert body["code"] == "internal_error"
+        assert "secret database detail" not in str(response.data)
+        assert body["details"] == {}
+
+    def test_django_not_found_stays_a_404(self):
+        from django.http import Http404
+
+        response = self._handle(Http404("nope"))
+        assert response.status_code == 404
+        assert response.data["error"]["code"] == "not_found"
+
+    def test_django_permission_denied_stays_a_403(self):
+        from django.core.exceptions import PermissionDenied
+
+        response = self._handle(PermissionDenied("nope"))
+        assert response.status_code == 403
+        assert response.data["error"]["code"] == "permission_denied"

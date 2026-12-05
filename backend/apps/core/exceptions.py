@@ -6,6 +6,8 @@ with a matching HTTP status, so clients can branch on a stable ``code``.
 
 import logging
 
+from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
+from django.http import Http404
 from rest_framework import exceptions as drf_exceptions
 from rest_framework import status
 from rest_framework.response import Response
@@ -80,10 +82,25 @@ def api_exception_handler(exc, context):
             headers["Retry-After"] = str(int(wait))
         return _error_response(code, str(exc.detail), exc.status_code, headers=headers)
 
-    # Django's Http404 and PermissionDenied are converted by DRF before reaching here,
-    # so anything else is unexpected: let DRF re-raise it as a 500 after logging.
+    # Django's own Http404 and PermissionDenied are not DRF exceptions, so map them here
+    # as DRF would, instead of letting them fall through to the 500 below.
+    if isinstance(exc, Http404):
+        return _error_response("not_found", "Not found.", status.HTTP_404_NOT_FOUND)
+    if isinstance(exc, DjangoPermissionDenied):
+        return _error_response(
+            "permission_denied",
+            "You do not have permission to do this.",
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # Anything else is a bug. Log the traceback and still answer in the one error shape
+    # (README: every error response has the same shape), without leaking the details.
     logger.exception("unhandled_api_exception")
-    return None
+    return _error_response(
+        "internal_error",
+        "Something went wrong on our side. Try again; if it keeps happening, contact support.",
+        status.HTTP_500_INTERNAL_SERVER_ERROR,
+    )
 
 
 def uuid_param(value: str, name: str):
