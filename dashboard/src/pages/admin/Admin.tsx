@@ -7,6 +7,7 @@ import { daysAgo, day, isoDate, num, tzs, when } from '../../lib/format'
 import { useT } from '../../lib/i18n'
 import { usePaged } from '../../lib/paged'
 import type { AuditEntry, Business, Payment, Plan, ReconciliationRun } from '../../lib/types'
+import { Conversation, type Ticket } from '../owner/Support'
 
 export function AdminSummaryPage() {
   const t = useT()
@@ -386,6 +387,39 @@ export function AdminUsersPage() {
           <LoadMore next={users.next} onClick={() => users.fetchNextPage()} busy={users.isFetchingNextPage} />
         </QueryState>
       </div>
+    </>
+  )
+}
+
+export function AdminTicketsPage() {
+  const client = useQueryClient()
+  const [status, setStatus] = useState('open')
+  const tickets = usePaged<Ticket>(['admin-tickets', status], `/api/v1/admin/tickets${query({ status })}`)
+  const open = useDialog<string>()
+  const close = useMutation({
+    mutationFn: (id: string) => api(`/api/v1/admin/tickets/${id}/close`, { method: 'POST' }),
+    onSuccess: () => { client.invalidateQueries({ queryKey: ['admin-tickets'] }); open.close() },
+  })
+  return (
+    <>
+      <PageHead title="Support tickets" intro="Questions from businesses. The owner gets an SMS and a dashboard notice for every answer." />
+      <div className="tabs" role="tablist">
+        {['open', 'answered', 'closed'].map((s) => <button key={s} role="tab" aria-selected={status === s} onClick={() => setStatus(s)}>{s}</button>)}
+      </div>
+      <div className="panel">
+        <QueryState query={tickets} isEmpty={!tickets.rows.length} empty="Nothing here.">
+          <Table rows={tickets.rows} rowKey={(r) => r.id} onRowClick={(r) => open.open(r.id)} columns={[
+            { label: 'Business', cell: (r) => r.business_name },
+            { label: 'Question', cell: (r) => <><strong>{r.subject}</strong><div className="small muted">{r.opened_by_name}</div></> },
+            { label: 'Last change', cell: (r) => when(r.updated_at) },
+          ]} />
+          <LoadMore next={tickets.next} onClick={() => tickets.fetchNextPage()} busy={tickets.isFetchingNextPage} />
+        </QueryState>
+      </div>
+      {open.value && (
+        <Conversation path={`/api/v1/admin/tickets/${open.value}`} queryKey={['admin-ticket', open.value]} onClose={open.close}
+          actions={<button onClick={() => close.mutate(open.value!)}>Close ticket</button>} />
+      )}
     </>
   )
 }

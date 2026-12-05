@@ -136,6 +136,7 @@ export function BusinessShell() {
         {link('staff', 'Staff', 'owner')}
         {link('subscription', 'Subscription', 'owner')}
         {link('settings', 'Settings', 'owner')}
+        {link('support', 'Support', 'locations')}
         {me.data?.platform_role === 'super_admin' && (
           <>
             <div className="group">Platform</div>
@@ -179,6 +180,8 @@ export function BusinessShell() {
 
 export function AdminShell() {
   const t = useT()
+  const me = useMe()
+  const superAdmin = me.data?.platform_role === 'super_admin'
   const businesses = useMyBusinesses()
   const [open, setOpen] = useState(false)
   return (
@@ -187,14 +190,19 @@ export function AdminShell() {
         <div className="brandmark">
           <Logo /> SmartHotspot
         </div>
-        <NavLink to="/admin/summary">{t('Platform totals')}</NavLink>
-        <NavLink to="/admin/businesses">{t('Businesses')}</NavLink>
-        <NavLink to="/admin/users">Users</NavLink>
-        <NavLink to="/admin/transactions">{t('Transactions')}</NavLink>
-        <NavLink to="/admin/reconciliation">{t('Reconciliation')}</NavLink>
-        <NavLink to="/admin/plans">{t('Plans')}</NavLink>
-        <NavLink to="/admin/audit">{t('Audit log')}</NavLink>
-        <NavLink to="/admin/incidents">Security incidents</NavLink>
+        <NavLink to="/admin/tickets">Support tickets</NavLink>
+        {superAdmin && (
+          <>
+            <NavLink to="/admin/summary">{t('Platform totals')}</NavLink>
+            <NavLink to="/admin/businesses">{t('Businesses')}</NavLink>
+            <NavLink to="/admin/users">Users</NavLink>
+            <NavLink to="/admin/transactions">{t('Transactions')}</NavLink>
+            <NavLink to="/admin/reconciliation">{t('Reconciliation')}</NavLink>
+            <NavLink to="/admin/plans">{t('Plans')}</NavLink>
+            <NavLink to="/admin/audit">{t('Audit log')}</NavLink>
+            <NavLink to="/admin/incidents">Security incidents</NavLink>
+          </>
+        )}
         {!!businesses.data?.length && (
           <>
             <div className="group">My businesses</div>

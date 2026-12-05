@@ -22,6 +22,7 @@ urlpatterns = [
     path("api/v1/", include("apps.reporting.urls")),
     path("api/v1/", include("apps.incidents.urls")),
     path("api/v1/", include("apps.notifications.urls")),
+    path("api/v1/", include("apps.support.urls")),
     path("api/v1/admin/", include("apps.audit.urls")),
     path("api/v1/admin/", include("apps.accounts.admin_urls")),
     path("d/setup/<str:token>.rsc", setup_script_download, name="device-setup-download"),
