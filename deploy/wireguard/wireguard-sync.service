@@ -1,0 +1,8 @@
+[Unit]
+Description=Load registered routers as WireGuard peers
+After=wg-quick@wg-routers.service docker.service
+
+[Service]
+Type=oneshot
+# Server 1 passes 1; server 2 passes 2 (edit after copying).
+ExecStart=/srv/smarthotspot/app/deploy/wireguard/wireguard-sync.sh 1

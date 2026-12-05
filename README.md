@@ -46,7 +46,7 @@ deploy/freeradius/  FreeRADIUS 3.2 module and virtual servers
 deploy/postgres/    database roles
 docs/adr/           design decisions made during the build
 .github/workflows/  CI
-deploy/             Nginx, systemd, FreeRADIUS (both servers), Prometheus, backups
+deploy/             Compose (server 1), Nginx, FreeRADIUS (both servers), PostgreSQL, Prometheus, WAL-G backups
 loadtest/           Locust and RADIUS load scripts
 docker-compose.yml  local PostgreSQL and Redis
 ```

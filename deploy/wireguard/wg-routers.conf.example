@@ -1,0 +1,6 @@
+# /etc/wireguard/wg-routers.conf (root only, 0600). Server 1 shown; server 2 uses
+# Address = 10.89.0.1/16. Router [Peer] sections are added by wireguard-sync.sh.
+[Interface]
+Address = 10.88.0.1/16
+ListenPort = 51820
+PrivateKey = <server private key from `wg genkey`>

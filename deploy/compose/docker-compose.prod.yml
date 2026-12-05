@@ -1,0 +1,83 @@
+# Server 1 (SDD 12.2): Nginx, Django (Gunicorn), Celery worker and scheduler, Redis in
+# Docker. PostgreSQL, FreeRADIUS and WireGuard run on the host.
+#
+#   export SMARTHOTSPOT_TAG=v1.0.0
+#   docker compose -f docker-compose.prod.yml pull                 # or build, see the deployment plan
+#   docker compose -f docker-compose.prod.yml run --rm migrate     # migrations first (SDD 12.4)
+#   docker compose -f docker-compose.prod.yml up -d
+#
+# Secrets: /etc/smarthotspot/env (root:smarthotspot, mode 0640), never in this repository.
+# DB_HOST=host.docker.internal; PostgreSQL listens on the Docker bridge (deploy/postgres).
+
+x-app: &app
+  image: ghcr.io/theghost712/smarthotspot-backend:${SMARTHOTSPOT_TAG:?set SMARTHOTSPOT_TAG}
+  env_file: /etc/smarthotspot/env
+  environment:
+    REDIS_URL: redis://redis:6379/0
+    CELERY_BROKER_URL: redis://redis:6379/1
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  restart: unless-stopped
+  depends_on:
+    redis:
+      condition: service_started
+  read_only: true
+  tmpfs: [/tmp]
+  security_opt: [no-new-privileges:true]
+
+services:
+  web:
+    <<: *app
+    ports:
+      - "127.0.0.1:8000:8000"
+      - "10.10.0.1:8000:8000"   # private link: Prometheus on server 2 scrapes /metrics
+    volumes:
+      - static:/app/staticfiles
+
+  worker:
+    <<: *app
+    command: ["celery", "-A", "config", "worker", "--concurrency", "4", "--loglevel", "INFO"]
+    healthcheck:
+      test: ["CMD", "celery", "-A", "config", "inspect", "ping", "--timeout", "5"]
+      interval: 60s
+
+  scheduler:
+    <<: *app
+    # Exactly one scheduler, on server 1 only.
+    command: ["celery", "-A", "config", "beat", "--loglevel", "INFO",
+              "--schedule", "/state/celerybeat-schedule"]
+    volumes:
+      - scheduler-state:/state
+    healthcheck:
+      disable: true
+
+  migrate:
+    <<: *app
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    restart: "no"
+    profiles: ["release"]
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "512mb",
+              "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+
+  nginx:
+    image: ghcr.io/theghost712/smarthotspot-nginx:${SMARTHOTSPOT_TAG:?set SMARTHOTSPOT_TAG}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - static:/srv/static:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - /var/www/certbot:/var/www/certbot:ro
+    depends_on: [web]
+    restart: unless-stopped
+
+volumes:
+  static:
+  scheduler-state:
+  redis-data:

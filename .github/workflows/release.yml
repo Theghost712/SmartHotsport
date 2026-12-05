@@ -1,0 +1,27 @@
+name: Release images
+
+# A tag such as v1.0.0 builds and publishes the images that production runs (SDD 12.4).
+# Production pulls a tag only after manual approval in the deployment runbook.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Log in to GitHub Container Registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Build and push
+        run: |
+          TAG=${GITHUB_REF_NAME}
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          docker build -t ghcr.io/$OWNER/smarthotspot-backend:$TAG backend
+          docker build -f deploy/compose/nginx.Dockerfile -t ghcr.io/$OWNER/smarthotspot-nginx:$TAG .
+          docker push ghcr.io/$OWNER/smarthotspot-backend:$TAG
+          docker push ghcr.io/$OWNER/smarthotspot-nginx:$TAG
