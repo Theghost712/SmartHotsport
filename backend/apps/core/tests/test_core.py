@@ -101,3 +101,55 @@ def test_api_responses_carry_strict_headers(client):
     assert response["Cache-Control"] == "no-store"
     assert response["X-Content-Type-Options"] == "nosniff"
     assert "camera=()" in response["Permissions-Policy"]
+
+
+class TestEnvironmentSettings:
+    """A blank line copied from .env.example must keep the default (local set-up)."""
+
+    def test_blank_values_keep_the_default(self, monkeypatch):
+        from config.settings import env, env_bool, env_list
+
+        monkeypatch.setenv("SH_TEST_VALUE", "")
+        monkeypatch.setenv("SH_TEST_SPACES", "   ")
+        assert env("SH_TEST_VALUE", "fallback") == "fallback"
+        assert env("SH_TEST_SPACES") is None
+        assert env_list("SH_TEST_VALUE", "a, b") == ["a", "b"]
+        assert env_bool("SH_TEST_VALUE", default=True) is True
+
+    def test_set_values_win_and_are_not_trimmed(self, monkeypatch):
+        from config.settings import env, env_bool, env_list
+
+        monkeypatch.setenv("SH_TEST_VALUE", " pass word ")
+        monkeypatch.setenv("SH_TEST_LIST", "k1:abc, k2:def")
+        monkeypatch.setenv("SH_TEST_FLAG", "false")
+        assert env("SH_TEST_VALUE", "fallback") == " pass word "
+        assert env_list("SH_TEST_LIST", "x") == ["k1:abc", "k2:def"]
+        assert env_bool("SH_TEST_FLAG", default=True) is False
+
+    def test_example_env_file_starts_the_app_with_a_development_key(self):
+        """Loading .env.example as is gives a working encryption key outside production."""
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        backend = Path(__file__).resolve().parents[3]
+        values = {}
+        for line in (backend / ".env.example").read_text().splitlines():
+            if line and not line.startswith("#") and "=" in line:
+                key, value = line.split("=", 1)
+                values[key] = value
+        code = (
+            "import django, os; os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings');"
+            "django.setup(); from apps.core import crypto;"
+            "print(crypto.decrypt(crypto.encrypt('ok', context='c'), context='c'))"
+        )
+        result = subprocess.run(  # noqa: S603 (fixed command, our own interpreter)
+            [sys.executable, "-c", code],
+            cwd=backend,
+            capture_output=True,
+            text=True,
+            env={"PATH": "/usr/bin:/bin", **values},
+            timeout=60,
+        )
+        assert result.returncode == 0, result.stderr[-500:]
+        assert result.stdout.strip().endswith("ok")

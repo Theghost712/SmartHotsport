@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from apps.portal.strings import STRINGS
+from apps.portal.strings import STRINGS, duration
 from apps.vouchers.models import Voucher
 
 pytestmark = pytest.mark.django_db
@@ -25,6 +25,23 @@ def post_check(client, spot, code, mac="AA:BB:CC:DD:EE:FF"):
 def test_every_message_exists_in_both_languages():
     assert set(STRINGS["sw"]) == set(STRINGS["en"])
     assert all(STRINGS["sw"].values()) and all(STRINGS["en"].values())
+
+
+@pytest.mark.parametrize(
+    ("seconds", "english", "swahili"),
+    [
+        (60, "1 minute", "Dakika 1"),
+        (1800, "30 minutes", "Dakika 30"),
+        (3600, "1 hour", "Saa 1"),
+        (5400, "1.5 hours", "Saa 1.5"),
+        (3 * 3600, "3 hours", "Saa 3"),
+        (86400, "1 day", "Siku 1"),
+        (7 * 86400, "7 days", "Siku 7"),
+    ],
+)
+def test_durations_read_naturally(seconds, english, swahili):
+    assert duration(seconds, "en") == english
+    assert duration(seconds, "sw") == swahili
 
 
 def test_page_opens_in_swahili_with_packages(client, hotspot):

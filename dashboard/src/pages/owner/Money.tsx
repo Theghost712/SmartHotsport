@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { Code, Dialog, ErrorNote, Field, LoadMore, PageHead, QueryState, Status, Table, useDialog } from '../../components/ui'
 import { api, query } from '../../lib/api'
-import { bytes, daysAgo, duration, isoDate, num, tzs, when } from '../../lib/format'
+import { bytes, count, daysAgo, duration, isoDate, num, plural, tzs, when } from '../../lib/format'
 import { useT } from '../../lib/i18n'
 import { usePaged } from '../../lib/paged'
 import { allowed, useBusiness } from '../../lib/session'
@@ -248,9 +248,9 @@ function CustomerDialog({ id, onClose }: { id: string; onClose: () => void }) {
         {c && (
           <>
             <ul className="facts">
-              <li><b>{num(c.purchases)}</b> purchases</li>
+              <li><b>{num(c.purchases)}</b> {plural(c.purchases, 'purchase', 'purchases')}</li>
               <li><b>{tzs(c.spent_tzs)}</b> spent</li>
-              <li>Online <b>{duration(c.usage.seconds)}</b> in {num(c.usage.sessions)} sessions</li>
+              <li>Online <b>{duration(c.usage.seconds)}</b> in {count(c.usage.sessions, 'session', 'sessions')}</li>
               <li>{bytes(c.usage.download_bytes)} down, {bytes(c.usage.upload_bytes)} up</li>
             </ul>
             <Table rows={c.history.slice().reverse()} rowKey={(p) => p.reference} columns={[

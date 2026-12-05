@@ -10,6 +10,22 @@ export function num(value: number | null | undefined): string {
   return (value ?? 0).toLocaleString('en-US')
 }
 
+/** The English noun for a count: plural(1, 'router', 'routers') is "router". */
+export function plural(value: number | null | undefined, one: string, many: string): string {
+  return (value ?? 0) === 1 ? one : many
+}
+
+/** English count with the right noun: "1 router", "3 routers". */
+export function count(value: number | null | undefined, one: string, many: string): string {
+  return `${num(value)} ${plural(value, one, many)}`
+}
+
+/** A Date as the value of a datetime-local input, in the browser's own time zone. */
+export function localInputValue(date: Date): string {
+  const shifted = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+  return shifted.toISOString().slice(0, 16)
+}
+
 export function when(iso: string | null | undefined): string {
   if (!iso) return '—'
   return new Date(iso).toLocaleString('en-GB', {

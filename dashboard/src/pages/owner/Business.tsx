@@ -171,13 +171,20 @@ export function SubscriptionPage() {
 }
 
 export function SettingsPage() {
-  const t = useT()
   const { base, businessId, business } = useBusiness()
+  // The form starts from the business's saved details, so it waits until they have loaded
+  // (a reload of this page) and starts again when the owner switches business.
+  if (!business) return null
+  return <SettingsForm key={business.id} base={base} businessId={businessId} business={business} />
+}
+
+function SettingsForm({ base, businessId, business }: { base: string; businessId: string; business: Business }) {
+  const t = useT()
   const client = useQueryClient()
   const [form, setForm] = useState(() => ({
-    name: business?.name ?? '', phone: business?.phone ?? '', email: business?.email ?? '',
-    portal_color: business?.portal_color ?? '#0E7C66', tcra_licence_no: business?.tcra_licence_no ?? '',
-    tcra_licence_type: business?.tcra_licence_type ?? '', tcra_licence_expiry: business?.tcra_licence_expiry ?? '',
+    name: business.name ?? '', phone: business.phone ?? '', email: business.email ?? '',
+    portal_color: business.portal_color ?? '#0E7C66', tcra_licence_no: business.tcra_licence_no ?? '',
+    tcra_licence_type: business.tcra_licence_type ?? '', tcra_licence_expiry: business.tcra_licence_expiry ?? '',
   }))
   const save = useMutation({
     mutationFn: () => api(`${base}/`, { method: 'PATCH', body: { ...form, tcra_licence_expiry: form.tcra_licence_expiry || null } }),
@@ -189,7 +196,6 @@ export function SettingsPage() {
     mutationFn: (file: File | null) => (file ? upload(`${base}/logo`, 'logo', file) : api(`${base}/logo`, { method: 'DELETE' }).then(() => undefined)),
     onSuccess: () => client.invalidateQueries({ queryKey: ['my-businesses'] }),
   })
-  if (!business) return null
   return (
     <>
       <PageHead title={t('Settings')} intro={`Business ID ${businessId}`} />

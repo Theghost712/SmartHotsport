@@ -12,6 +12,10 @@ htmlcov/
 backend/staticfiles/
 *.sqlite3
 
+# Local runs: Celery beat schedule and Redis snapshot
+celerybeat-schedule*
+dump.rdb
+
 # Environment and secrets
 .env
 .env.*

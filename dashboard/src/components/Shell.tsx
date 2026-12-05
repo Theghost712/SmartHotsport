@@ -50,6 +50,34 @@ export function TopControls() {
   )
 }
 
+/** True on phone-width screens, where the account controls move into the menu. */
+function useNarrow(query = '(max-width: 860px)') {
+  const [narrow, setNarrow] = useState(() => {
+    try {
+      return matchMedia(query).matches
+    } catch {
+      return false
+    }
+  })
+  useEffect(() => {
+    const media = matchMedia(query)
+    const update = () => setNarrow(media.matches)
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [query])
+  return narrow
+}
+
+/** Language, theme, name and log out: in the top bar on wide screens, at the foot of the menu on phones. */
+function AccountControls({ inMenu }: { inMenu: boolean }) {
+  return (
+    <div className={inMenu ? 'rail-account' : 'account'}>
+      <TopControls />
+      <UserMenu />
+    </div>
+  )
+}
+
 function UserMenu() {
   const me = useMe()
   const t = useT()
@@ -112,6 +140,7 @@ export function BusinessShell() {
   const me = useMe()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
+  const narrow = useNarrow()
   const link = (to: string, label: string, what: keyof typeof can) =>
     allowed(role, what) && (
       <NavLink to={`/b/${businessId}/${to}`}>{t(label)}</NavLink>
@@ -143,6 +172,7 @@ export function BusinessShell() {
             <NavLink to="/admin/businesses">{t('Businesses')}</NavLink>
           </>
         )}
+        {narrow && <AccountControls inMenu />}
       </nav>
       <div className="main">
         <header className="topbar">
@@ -167,8 +197,7 @@ export function BusinessShell() {
           )}
           <span className="spacer" />
           {allowed(role, 'overview') && <Notices businessId={businessId} />}
-          <TopControls />
-          <UserMenu />
+          {!narrow && <AccountControls inMenu={false} />}
         </header>
         <main className="content" id="content">
           <Outlet />
@@ -184,6 +213,7 @@ export function AdminShell() {
   const superAdmin = me.data?.platform_role === 'super_admin'
   const businesses = useMyBusinesses()
   const [open, setOpen] = useState(false)
+  const narrow = useNarrow()
   return (
     <div className="shell">
       <nav className={`rail${open ? ' open' : ''}`} aria-label="Platform" onClick={(e) => (e.target as HTMLElement).closest('a') && setOpen(false)}>
@@ -213,6 +243,7 @@ export function AdminShell() {
             ))}
           </>
         )}
+        {narrow && <AccountControls inMenu />}
       </nav>
       <div className="main">
         <header className="topbar">
@@ -221,8 +252,7 @@ export function AdminShell() {
           </button>
           <strong>Platform administration</strong>
           <span className="spacer" />
-          <TopControls />
-          <UserMenu />
+          {!narrow && <AccountControls inMenu={false} />}
         </header>
         <main className="content">
           <Outlet />

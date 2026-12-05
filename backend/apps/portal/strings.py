@@ -46,8 +46,11 @@ STRINGS = {
         "reason_not_offered_here": "Vocha hii haitumiki katika eneo hili.",
         "reason_locked": "Umejaribu mara nyingi. Subiri dakika 15 ujaribu tena.",
         "reason_unavailable": "Huduma haipatikani kwa sasa. Jaribu baadaye.",
+        "unit_minute": "dakika",
         "unit_minutes": "dakika",
+        "unit_hour": "saa",
         "unit_hours": "saa",
+        "unit_day": "siku",
         "unit_days": "siku",
     },
     "en": {
@@ -92,8 +95,11 @@ STRINGS = {
         "reason_not_offered_here": "This voucher cannot be used at this location.",
         "reason_locked": "Too many tries. Please wait 15 minutes and try again.",
         "reason_unavailable": "The service is not available right now. Try again later.",
+        "unit_minute": "minute",
         "unit_minutes": "minutes",
+        "unit_hour": "hour",
         "unit_hours": "hours",
+        "unit_day": "day",
         "unit_days": "days",
     },
 }
@@ -111,12 +117,14 @@ def duration(seconds: int | None, language: str) -> str:
     if seconds is None:
         return t["unlimited"]
     if seconds >= 86400 and seconds % 86400 == 0:
-        value, unit = seconds // 86400, t["unit_days"]
+        value, unit = seconds // 86400, "day"
     elif seconds >= 3600:
-        value, unit = round(seconds / 3600, 1), t["unit_hours"]
+        value, unit = round(seconds / 3600, 1), "hour"
     else:
-        value, unit = max(1, seconds // 60), t["unit_minutes"]
+        value, unit = max(1, seconds // 60), "minute"
     value = int(value) if float(value).is_integer() else value
+    # English needs the singular for exactly one ("1 hour"); Kiswahili does not change.
+    unit = t[f"unit_{unit}"] if value == 1 else t[f"unit_{unit}s"]
     return f"{unit.capitalize()} {value}" if language == "sw" else f"{value} {unit}"
 
 
