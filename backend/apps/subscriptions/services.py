@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from apps.audit import services as audit
 from apps.core.exceptions import ServiceError
-from apps.notifications.services import queue_message
+from apps.notifications.services import notice, queue_message
 from apps.tenancy.models import Business, BusinessMember
 
 from .models import Plan, Subscription
@@ -81,6 +81,15 @@ def _notify(subscription: Subscription, kind: str) -> None:
             "zinaendelea kufanya kazi. Online sales have stopped; existing vouchers still work."
         ),
     }
+    notice(
+        subscription.business,
+        code=f"subscription_{kind}",
+        text="Subscription ended: online sales continue until " + end
+        if kind == "grace"
+        else "Online sales stopped: the subscription grace period ended",
+        level="warning" if kind == "grace" else "danger",
+        link="subscription",
+    )
     for phone in _owners(subscription.business_id):
         queue_message(
             channel="sms",

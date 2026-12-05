@@ -1,7 +1,8 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router'
+import { Link, NavLink, Outlet, useNavigate } from 'react-router'
 import { api } from '../lib/api'
+import { when } from '../lib/format'
 import { useLang, useT } from '../lib/i18n'
 import { allowed, can, useBusiness, useMe, useMyBusinesses } from '../lib/session'
 
@@ -67,6 +68,43 @@ function UserMenu() {
   )
 }
 
+type Notice = { id: number; level: string; code: string; text: string; link: string; created_at: string; read_at: string | null }
+
+/** In-app notices (FR-123): router events, payments to review, subscription, security. */
+function Notices({ businessId }: { businessId: string }) {
+  const client = useQueryClient()
+  const [open, setOpen] = useState(false)
+  const base = `/api/v1/businesses/${businessId}/notices`
+  const notices = useQuery({ queryKey: ['notices', businessId], queryFn: () => api<{ unread: number; notices: Notice[] }>(base), refetchInterval: 60_000 })
+  const read = useMutation({ mutationFn: () => api(`${base}/read`, { method: 'POST' }), onSuccess: () => client.invalidateQueries({ queryKey: ['notices', businessId] }) })
+  const unread = notices.data?.unread ?? 0
+  return (
+    <div style={{ position: 'relative' }}>
+      <button onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`Notices, ${unread} unread`}>
+        Notices{unread > 0 && <span className="pill warn" style={{ marginLeft: '0.35rem' }}>{unread}</span>}
+      </button>
+      {open && (
+        <div className="panel" style={{ position: 'absolute', right: 0, top: '110%', width: 'min(360px, 90vw)', zIndex: 30, maxHeight: 420, overflow: 'auto' }}>
+          {!notices.data?.notices.length ? (
+            <p className="muted">No notices yet.</p>
+          ) : (
+            <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+              {notices.data.notices.map((n) => (
+                <li key={n.id} style={{ padding: '0.5rem 0', borderBottom: '1px solid var(--line)', fontWeight: n.read_at ? 400 : 700 }}>
+                  <span className={`pill ${n.level === 'danger' ? 'bad' : n.level === 'warning' ? 'warn' : 'good'}`} />{' '}
+                  {n.link ? <Link to={`/b/${businessId}/${n.link}`} onClick={() => setOpen(false)}>{n.text}</Link> : n.text}
+                  <div className="small muted">{when(n.created_at)}</div>
+                </li>
+              ))}
+            </ul>
+          )}
+          {unread > 0 && <button style={{ marginTop: '0.75rem' }} onClick={() => read.mutate()}>Mark all read</button>}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function BusinessShell() {
   const t = useT()
   const { businessId, business, role } = useBusiness()
@@ -127,6 +165,7 @@ export function BusinessShell() {
             <span className="pill warn">{business.status === 'pending' ? 'Waiting for approval' : business.status}</span>
           )}
           <span className="spacer" />
+          {allowed(role, 'overview') && <Notices businessId={businessId} />}
           <TopControls />
           <UserMenu />
         </header>

@@ -161,3 +161,18 @@ def sms_usage(business_id, months: int = 12) -> list[dict]:
         {"month": row.month.isoformat()[:7], "sent": row.sent}
         for row in SmsUsage.objects.filter(business_id=business_id).order_by("-month")[:months]
     ]
+
+
+def notice(business, *, code: str, text: str, level: str = "info", link: str = ""):
+    """Post an in-app notice to a business's dashboard (FR-123)."""
+    from .models import Notice
+
+    if business is None:
+        return None
+    return Notice.objects.create(
+        business_id=getattr(business, "pk", business),
+        code=code[:40],
+        text=text[:300],
+        level=level,
+        link=link[:60],
+    )

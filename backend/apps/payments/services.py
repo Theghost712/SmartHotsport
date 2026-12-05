@@ -28,7 +28,7 @@ from apps.devices.drivers import Capability, DriverError, get_driver
 from apps.devices.models import NetworkDevice
 from apps.ledger import services as ledger
 from apps.locations.models import Location
-from apps.notifications.services import queue_message
+from apps.notifications.services import notice, queue_message
 from apps.radius.models import Radacct
 from apps.tenancy.models import Business
 from apps.vouchers.models import Voucher
@@ -362,6 +362,13 @@ def apply_success(
             )
             payment.save(update_fields=["needs_review", "review_note", "updated_at"])
             logger.error("payment amount mismatch", extra={"reference": payment.reference})
+            notice(
+                payment.business,
+                code="payment_review",
+                text=f"Payment {payment.reference}: the aggregator reported a different amount",
+                level="warning",
+                link="payments?needs_review=1",
+            )
             return payment
         was_waiting = payment.status in OPEN_STATUSES
         now = timezone.now()

@@ -5,7 +5,7 @@ from django.utils import timezone
 
 from apps.audit import services as audit
 from apps.core.exceptions import ServiceError
-from apps.notifications.services import queue_message
+from apps.notifications.services import notice, queue_message
 from apps.tenancy.models import BusinessMember
 
 from .models import SecurityIncident
@@ -69,6 +69,12 @@ def notify_businesses(*, actor, incident: SecurityIncident, message: str, reques
     sent = 0
     round_id = int(timezone.now().timestamp())
     for business in incident.businesses.all():
+        notice(
+            business,
+            code="security_incident",
+            text=f"Security notice: {message}",
+            level="danger",
+        )
         owners = (
             BusinessMember.objects.for_business(business)
             .filter(role=BusinessMember.Role.OWNER, user__is_active=True)

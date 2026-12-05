@@ -86,3 +86,36 @@ class SmsUsage(models.Model):
 
     def __str__(self) -> str:
         return f"{self.month:%Y-%m}: {self.sent}"
+
+
+class Notice(models.Model):
+    """An in-app notice on a business's dashboard (FR-123): the third channel beside SMS
+    and email. One per event; read state is shared by the business's staff."""
+
+    class Level(models.TextChoices):
+        INFO = "info", "Information"
+        WARNING = "warning", "Needs attention"
+        DANGER = "danger", "Urgent"
+
+    id = models.BigAutoField(primary_key=True)
+    business = models.ForeignKey("tenancy.Business", on_delete=models.CASCADE, related_name="+")
+    level = models.CharField(max_length=8, choices=Level.choices, default=Level.INFO)
+    code = models.CharField(max_length=40)
+    text = models.CharField(max_length=300)
+    link = models.CharField(max_length=60, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "notices"
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["business", "-created_at"], name="notices_business_new")]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(level__in=["info", "warning", "danger"]),
+                name="notices_level_valid",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.text
