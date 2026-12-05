@@ -153,3 +153,56 @@ class TestEnvironmentSettings:
         )
         assert result.returncode == 0, result.stderr[-500:]
         assert result.stdout.strip().endswith("ok")
+
+
+class TestClientIp:
+    """TrustedProxyClientIpMiddleware: X-Real-IP counts only from a trusted proxy."""
+
+    @staticmethod
+    def _seen(rf, *, peer, real_ip=None):
+        from apps.core.middleware import TrustedProxyClientIpMiddleware
+
+        seen = {}
+
+        def view(request):
+            seen["addr"] = request.META["REMOTE_ADDR"]
+            return None
+
+        headers = {"HTTP_X_REAL_IP": real_ip} if real_ip is not None else {}
+        request = rf.get("/", **headers)
+        request.META["REMOTE_ADDR"] = peer
+        TrustedProxyClientIpMiddleware(view)(request)
+        return seen["addr"]
+
+    @override_settings(TRUSTED_PROXY_NETWORKS=["172.20.0.0/16"])
+    def test_real_ip_used_from_trusted_proxy(self, rf):
+        assert self._seen(rf, peer="172.20.0.5", real_ip="41.202.10.7") == "41.202.10.7"
+
+    @override_settings(TRUSTED_PROXY_NETWORKS=["172.20.0.0/16"])
+    def test_real_ip_ignored_from_untrusted_peer(self, rf):
+        assert self._seen(rf, peer="10.10.0.9", real_ip="1.2.3.4") == "10.10.0.9"
+
+    @override_settings(TRUSTED_PROXY_NETWORKS=["172.20.0.0/16"])
+    def test_malformed_real_ip_is_ignored(self, rf):
+        assert self._seen(rf, peer="172.20.0.5", real_ip="not-an-ip") == "172.20.0.5"
+
+    @override_settings(TRUSTED_PROXY_NETWORKS=[])
+    def test_nothing_changes_when_no_proxy_is_configured(self, rf):
+        assert self._seen(rf, peer="172.20.0.5", real_ip="1.2.3.4") == "172.20.0.5"
+
+
+class TestUuidParam:
+    def test_valid_uuid_is_parsed(self):
+        from apps.core.exceptions import uuid_param
+
+        assert str(uuid_param("8f0e2a4c-1b2d-4e5f-9a6b-7c8d9e0f1a2b", "location_id")) == (
+            "8f0e2a4c-1b2d-4e5f-9a6b-7c8d9e0f1a2b"
+        )
+
+    def test_bad_uuid_is_a_400_naming_the_parameter(self):
+        from apps.core.exceptions import uuid_param
+
+        with pytest.raises(ServiceError) as exc:
+            uuid_param("not-a-uuid", "voucher_id")
+        assert exc.value.status_code == 400
+        assert "voucher_id" in exc.value.details

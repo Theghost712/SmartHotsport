@@ -115,3 +115,12 @@ def test_cashier_cannot_see_sessions(api, hotspot, make_user, add_member):
     add_member(hotspot.business, cashier, BusinessMember.Role.CASHIER)
     login(api, cashier)
     assert api.get(f"/api/v1/businesses/{hotspot.business.id}/sessions/active").status_code == 403
+
+
+@pytest.mark.parametrize("param", ["voucher_id", "device_id", "location_id"])
+def test_session_history_rejects_a_non_uuid_filter_with_400(api, hotspot, param):
+    login(api, hotspot.owner)
+    base = f"/api/v1/businesses/{hotspot.business.id}/sessions"
+    response = api.get(f"{base}?{param}=not-a-uuid")
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "validation_error"

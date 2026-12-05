@@ -46,6 +46,9 @@ if not SECRET_KEY:
     SECRET_KEY = "dev-only-insecure-secret-key-change-me"  # noqa: S105
 
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,testserver")
+# Proxies whose X-Real-IP header is believed (the Nginx container in production).
+# Leave empty only where nothing sits in front of Django. See TrustedProxyClientIpMiddleware.
+TRUSTED_PROXY_NETWORKS = env_list("TRUSTED_PROXY_NETWORKS")
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
 INSTALLED_APPS = [
@@ -79,6 +82,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "apps.core.middleware.TrustedProxyClientIpMiddleware",
     "apps.core.middleware.RequestIdMiddleware",
     "apps.core.middleware.ApiSecurityHeadersMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -308,7 +312,12 @@ _DEFAULT_PROVIDERS = "" if IS_PRODUCTION else "fake=apps.payments.providers.fake
 PAYMENT_PROVIDERS = dict(
     item.split("=", 1) for item in env_list("PAYMENT_PROVIDERS", _DEFAULT_PROVIDERS) if item
 )
-FAKE_PROVIDER_SECRET = env("FAKE_PROVIDER_SECRET", "dev-fake-provider-secret")
+FAKE_PROVIDER_SECRET = env(
+    "FAKE_PROVIDER_SECRET", "" if IS_PRODUCTION else "dev-fake-provider-secret"
+)
+if IS_PRODUCTION and "fake" in PAYMENT_PROVIDERS and not FAKE_PROVIDER_SECRET:
+    # The fake adapter signs callbacks with this secret; the default is public.
+    raise ImproperlyConfigured("FAKE_PROVIDER_SECRET must be set when the fake provider is on")
 PAYMENT_TIMEOUT_SECONDS = 5 * 60  # SDD 7.3: Pending over 5 minutes becomes Expired
 PAYMENT_START_LIMIT = 5  # per 10 minutes per device and per number (SDD 10.6)
 ACTIVATION_FIRST_CHECK_SECONDS = 15

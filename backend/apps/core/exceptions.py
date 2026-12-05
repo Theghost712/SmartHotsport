@@ -84,3 +84,21 @@ def api_exception_handler(exc, context):
     # so anything else is unexpected: let DRF re-raise it as a 500 after logging.
     logger.exception("unhandled_api_exception")
     return None
+
+
+def uuid_param(value: str, name: str):
+    """A query-string UUID, or a 400 ``validation_error`` naming the parameter.
+
+    Filtering a UUID column with a non-UUID string raises Django's own ValidationError,
+    which the API handler does not map, so it would surface as a 500.
+    """
+    import uuid
+
+    try:
+        return uuid.UUID(str(value))
+    except ValueError as exc:
+        raise ServiceError(
+            "validation_error",
+            f"{name} must be a UUID.",
+            details={name: ["Must be a UUID."]},
+        ) from exc

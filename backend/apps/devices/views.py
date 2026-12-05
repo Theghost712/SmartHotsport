@@ -5,6 +5,7 @@ from rest_framework import status
 from rest_framework.response import Response
 
 from apps.core import ratelimit
+from apps.core.exceptions import uuid_param
 from apps.tenancy.access import BusinessScopedAPIView, Role
 
 from . import services
@@ -28,7 +29,7 @@ class DevicesView(BusinessScopedAPIView):
         if request.query_params.get("include_removed") != "true":
             rows = rows.exclude(status=NetworkDevice.Status.REMOVED)
         if location_id := request.query_params.get("location_id"):
-            rows = rows.filter(location_id=location_id)
+            rows = rows.filter(location_id=uuid_param(location_id, "location_id"))
         return Response(DeviceSerializer(rows, many=True).data)
 
     @extend_schema(request=DeviceCreateSerializer, responses={201: DeviceSerializer})

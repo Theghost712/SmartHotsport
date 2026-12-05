@@ -5,7 +5,7 @@ from drf_spectacular.utils import extend_schema
 from rest_framework.pagination import CursorPagination
 from rest_framework.response import Response
 
-from apps.core.exceptions import ServiceError
+from apps.core.exceptions import ServiceError, uuid_param
 from apps.devices.models import NetworkDevice
 from apps.tenancy.access import BusinessScopedAPIView, Role
 
@@ -66,11 +66,11 @@ class SessionHistoryView(BusinessScopedAPIView):
             rows = rows.filter(acctstarttime__lt=end)
         for field in ("voucher_id", "device_id"):
             if value := params.get(field):
-                rows = rows.filter(**{field: value})
+                rows = rows.filter(**{field: uuid_param(value, field)})
         if location_id := params.get("location_id"):
             rows = rows.filter(
                 device_id__in=NetworkDevice.objects.for_business(self.business)
-                .filter(location_id=location_id)
+                .filter(location_id=uuid_param(location_id, "location_id"))
                 .values("id")
             )
         paginator = NewestSessionsFirst()
