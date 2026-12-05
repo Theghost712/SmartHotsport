@@ -195,6 +195,7 @@ export function CustomersPage() {
   })
   const erase = useMutation({ mutationFn: (c: Customer) => api(`${base}/customers/${c.id}/personal-data`, { method: 'DELETE' }), onSuccess: refresh })
   const owner = allowed(role, 'customerData')
+  const detail = useDialog<string>()
   return (
     <>
       <PageHead title={t('Customers')} intro="Numbers that bought online. Numbers are partly hidden; the owner can export or delete a customer's data on request." />
@@ -205,7 +206,7 @@ export function CustomersPage() {
           <button>{t('Search')}</button>
         </form>
         <QueryState query={customers} isEmpty={!customers.rows.length} empty="No customers yet. They appear after their first online purchase.">
-          <Table rows={customers.rows} rowKey={(r) => r.id} columns={[
+          <Table rows={customers.rows} rowKey={(r) => r.id} onRowClick={(r) => detail.open(r.id)} columns={[
             { label: t('Phone number'), cell: (r) => r.phone ?? <span className="muted">deleted</span> },
             { label: 'Purchases', cell: (r) => num(r.purchases), numeric: true },
             { label: 'Spent', cell: (r) => tzs(r.spent_tzs), numeric: true },
@@ -214,7 +215,7 @@ export function CustomersPage() {
             {
               label: '',
               cell: (r) => !r.data_deleted_at && (
-                <div className="row">
+                <div className="row" onClick={(e) => e.stopPropagation()}>
                   <button onClick={() => block.mutate(r)}>{r.blocked_at ? t('Unblock') : t('Block')}</button>
                   {owner && <button onClick={() => exportData.mutate(r)}>{t('Export')}</button>}
                   {owner && <button className="danger" onClick={() => confirm('Delete this customer\'s phone number everywhere? Sales stay, without the number.') && erase.mutate(r)}>Delete data</button>}
@@ -225,7 +226,76 @@ export function CustomersPage() {
           <LoadMore next={customers.next} onClick={() => customers.fetchNextPage()} busy={customers.isFetchingNextPage} />
         </QueryState>
       </div>
+      <BlockedDevices />
+      {detail.value && <CustomerDialog id={detail.value} onClose={detail.close} />}
     </>
+  )
+}
+
+type CustomerDetail = Customer & {
+  history: { reference: string; amount_tzs: number; status: string; package: string; created_at: string }[]
+  usage: { sessions: number; seconds: number; upload_bytes: number; download_bytes: number }
+}
+
+function CustomerDialog({ id, onClose }: { id: string; onClose: () => void }) {
+  const { base } = useBusiness()
+  const t = useT()
+  const customer = useQuery({ queryKey: ['customer', id], queryFn: () => api<CustomerDetail>(`${base}/customers/${id}`) })
+  const c = customer.data
+  return (
+    <Dialog open title={c?.phone ?? 'Customer'} onClose={onClose}>
+      <QueryState query={customer}>
+        {c && (
+          <>
+            <ul className="facts">
+              <li><b>{num(c.purchases)}</b> purchases</li>
+              <li><b>{tzs(c.spent_tzs)}</b> spent</li>
+              <li>Online <b>{duration(c.usage.seconds)}</b> in {num(c.usage.sessions)} sessions</li>
+              <li>{bytes(c.usage.download_bytes)} down, {bytes(c.usage.upload_bytes)} up</li>
+            </ul>
+            <Table rows={c.history.slice().reverse()} rowKey={(p) => p.reference} columns={[
+              { label: t('When'), cell: (p) => when(p.created_at) },
+              { label: t('Package'), cell: (p) => p.package },
+              { label: t('Amount'), cell: (p) => tzs(p.amount_tzs), numeric: true },
+              { label: t('Status'), cell: (p) => <Status value={p.status} /> },
+            ]} />
+          </>
+        )}
+      </QueryState>
+    </Dialog>
+  )
+}
+
+function BlockedDevices() {
+  const { base, businessId } = useBusiness()
+  const client = useQueryClient()
+  const [mac, setMac] = useState('')
+  const [reason, setReason] = useState('')
+  const devices = useQuery({ queryKey: ['blocked-devices', businessId], queryFn: () => api<{ id: string; mac: string; reason: string; created_at: string }[]>(`${base}/customers/blocked-devices`) })
+  const refresh = () => client.invalidateQueries({ queryKey: ['blocked-devices', businessId] })
+  const block = useMutation({ mutationFn: () => api(`${base}/customers/blocked-devices`, { method: 'POST', body: { mac, reason } }), onSuccess: () => { setMac(''); setReason(''); refresh() } })
+  const unblock = useMutation({ mutationFn: (id: string) => api(`${base}/customers/blocked-devices/${id}`, { method: 'DELETE' }), onSuccess: refresh })
+  return (
+    <section className="panel stack" style={{ marginTop: '1.25rem' }}>
+      <div>
+        <h2>Blocked phones</h2>
+        <p className="small muted">Block a phone by its MAC address (shown in Active sessions). It is refused at every router of this business, and any session it has now ends.</p>
+      </div>
+      <ErrorNote error={block.error ?? unblock.error} />
+      <form className="row" onSubmit={(e) => { e.preventDefault(); block.mutate() }}>
+        <Field label="MAC address"><input value={mac} onChange={(e) => setMac(e.target.value)} placeholder="AA:BB:CC:DD:EE:FF" required /></Field>
+        <Field label="Reason"><input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+        <button className="danger" disabled={block.isPending}>Block phone</button>
+      </form>
+      <QueryState query={devices} isEmpty={!devices.data?.length} empty="No phones are blocked.">
+        <Table rows={devices.data ?? []} rowKey={(d) => d.id} columns={[
+          { label: 'MAC address', cell: (d) => <span className="voucher-code">{d.mac}</span> },
+          { label: 'Reason', cell: (d) => d.reason || '—' },
+          { label: 'Since', cell: (d) => when(d.created_at) },
+          { label: '', cell: (d) => <button onClick={() => unblock.mutate(d.id)}>Unblock</button> },
+        ]} />
+      </QueryState>
+    </section>
   )
 }
 

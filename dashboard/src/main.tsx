@@ -14,6 +14,7 @@ import {
   AdminReconciliationPage,
   AdminSummaryPage,
   AdminTransactionsPage,
+  AdminUsersPage,
 } from './pages/admin/Admin'
 import { LoginPage, RegisterPage, ResetPasswordPage, TwoFactorPage, VerifyPhonePage } from './pages/auth/AuthPages'
 import { MerchantPage, SettingsPage, StaffPage, StartPage, SubscriptionPage } from './pages/owner/Business'
@@ -115,6 +116,7 @@ createRoot(document.getElementById('root')!).render(
               <Route path="plans" element={<AdminPlansPage />} />
               <Route path="audit" element={<AdminAuditPage />} />
               <Route path="incidents" element={<AdminIncidentsPage />} />
+              <Route path="users" element={<AdminUsersPage />} />
             </Route>
             <Route path="*" element={<NotFound />} />
           </Routes>

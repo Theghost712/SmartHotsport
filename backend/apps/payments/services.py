@@ -203,7 +203,9 @@ def start_payment(
 
     _limit("portal-pay-device", device_identity(mac, ip))
     _limit("portal-pay-number", msisdn)
-    if customers.is_blocked(business.pk, msisdn):
+    if customers.is_blocked(business.pk, msisdn) or (
+        mac and customers.is_device_blocked(business.pk, mac)
+    ):
         raise ServiceError(
             "customer_blocked",
             "This number cannot buy here. Please see the attendant.",

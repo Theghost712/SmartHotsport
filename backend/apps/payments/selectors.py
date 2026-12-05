@@ -27,3 +27,30 @@ def forget_customer_numbers(customer) -> int:
         .filter(customer=customer)
         .update(msisdn="deleted")
     )
+
+
+def usage_for_customer(customer) -> dict:
+    """Sessions, time and data used on the vouchers this customer bought (FR-098)."""
+    from django.db.models import Count, Sum
+
+    from apps.radius.models import Radacct
+
+    voucher_ids = (
+        Payment.objects.for_business(customer.business_id)
+        .filter(customer=customer, voucher__isnull=False)
+        .values_list("voucher_id", flat=True)
+    )
+    totals = Radacct.objects.filter(
+        business_id=customer.business_id, voucher_id__in=list(voucher_ids)
+    ).aggregate(
+        sessions=Count("radacctid"),
+        seconds=Sum("acctsessiontime"),
+        upload=Sum("acctinputoctets"),
+        download=Sum("acctoutputoctets"),
+    )
+    return {
+        "sessions": totals["sessions"] or 0,
+        "seconds": totals["seconds"] or 0,
+        "upload_bytes": totals["upload"] or 0,
+        "download_bytes": totals["download"] or 0,
+    }

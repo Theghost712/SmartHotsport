@@ -59,3 +59,32 @@ class Consent(UUIDModel):
         db_table = "consents"
         ordering = ["given_at"]
         indexes = [models.Index(fields=["customer"], name="consents_customer")]
+
+
+class BlockedDevice(TenantScopedModel):
+    """A phone blocked by its MAC address at one business (FR-099).
+
+    FreeRADIUS refuses it through radius_device_locked() on both servers, and the portal
+    refuses to sell to it, so a block works even when Django is down.
+    """
+
+    business = models.ForeignKey(Business, on_delete=models.PROTECT, related_name="+")
+    mac = models.CharField(max_length=17)
+    reason = models.CharField(max_length=200, blank=True)
+    blocked_by = models.ForeignKey(
+        "accounts.User", on_delete=models.PROTECT, null=True, related_name="+"
+    )
+
+    class Meta:
+        db_table = "blocked_devices"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["business", "mac"], name="blocked_devices_once"),
+            models.CheckConstraint(
+                condition=Q(mac__regex=r"^([0-9A-F]{2}:){5}[0-9A-F]{2}$"),
+                name="blocked_devices_mac_format",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.mac

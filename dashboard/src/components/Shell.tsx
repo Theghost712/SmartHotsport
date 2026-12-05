@@ -150,6 +150,7 @@ export function AdminShell() {
         </div>
         <NavLink to="/admin/summary">{t('Platform totals')}</NavLink>
         <NavLink to="/admin/businesses">{t('Businesses')}</NavLink>
+        <NavLink to="/admin/users">Users</NavLink>
         <NavLink to="/admin/transactions">{t('Transactions')}</NavLink>
         <NavLink to="/admin/reconciliation">{t('Reconciliation')}</NavLink>
         <NavLink to="/admin/plans">{t('Plans')}</NavLink>
