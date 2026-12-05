@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Code, Dialog, ErrorNote, Field, LoadMore, PageHead, QueryState, Status, Table, useDialog } from '../../components/ui'
 import { api, query } from '../../lib/api'
-import { bytes, code as formatCode, duration, tzs, when } from '../../lib/format'
+import { bytes, code as formatCode, count, duration, tzs, when } from '../../lib/format'
 import { useT } from '../../lib/i18n'
 import { usePaged } from '../../lib/paged'
 import { allowed, useBusiness } from '../../lib/session'
@@ -132,7 +132,7 @@ export function VouchersPage() {
           </div>
         ) : (
           <div>
-            <p>{made.quantity} vouchers are ready to print.</p>
+            <p>{count(made.quantity, 'voucher is', 'vouchers are')} ready to print.</p>
             <a className="button primary" href={`${base}/voucher-batches/${made.id}/pdf`}>Download PDF</a>
           </div>
         )}

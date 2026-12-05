@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import QRCode from 'qrcode'
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { ErrorNote, Field } from '../../components/ui'
 import { Logo, TopControls } from '../../components/Shell'
@@ -199,7 +199,14 @@ export function TwoFactorPage() {
     mutationFn: () => api<{ secret: string; otpauth_uri: string }>('/api/v1/auth/2fa/setup', { method: 'POST' }),
   })
   const start = setup.mutate
-  useEffect(() => start(), [start])
+  // One secret per visit: React's development mode runs effects twice, and two set-ups would
+  // leave the QR code showing a secret the server has already replaced.
+  const started = useRef(false)
+  useEffect(() => {
+    if (started.current) return
+    started.current = true
+    start()
+  }, [start])
   useEffect(() => {
     if (setup.data) QRCode.toDataURL(setup.data.otpauth_uri, { margin: 1, width: 220 }).then(setQr)
   }, [setup.data])

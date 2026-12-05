@@ -59,6 +59,10 @@ const sw: Record<string, string> = {
   'New batch': 'Kundi jipya',
   'Add router': 'Ongeza ruta',
   'Add location': 'Ongeza eneo',
+  'Wi-Fi page': 'Ukurasa wa Wi-Fi',
+  Open: 'Fungua',
+  'The Wi-Fi page is what customers see when they join. Buying and connecting work only from inside the hotspot.':
+    'Ukurasa wa Wi-Fi ndio wateja wanaouona wanapojiunga. Kununua na kuunganishwa kunafanya kazi ukiwa ndani ya hotspot tu.',
   'Add package': 'Ongeza kifurushi',
   'Add staff': 'Ongeza mfanyakazi',
   Role: 'Wadhifa',

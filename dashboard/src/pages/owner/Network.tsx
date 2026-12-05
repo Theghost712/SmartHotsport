@@ -59,9 +59,18 @@ export function LocationsPage() {
               { label: t('Name'), cell: (r) => <strong>{r.name}</strong> },
               { label: t('Address'), cell: (r) => r.address },
               { label: t('Status'), cell: (r) => <Status value={r.status} /> },
+              {
+                label: t('Wi-Fi page'),
+                cell: (r) => (
+                  <a href={r.portal_url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
+                    {t('Open')}
+                  </a>
+                ),
+              },
             ]}
           />
         </QueryState>
+        <p className="small muted">{t('The Wi-Fi page is what customers see when they join. Buying and connecting work only from inside the hotspot.')}</p>
       </div>
       <Dialog
         open={dialog.isOpen}

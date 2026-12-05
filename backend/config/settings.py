@@ -12,19 +12,24 @@ from django.core.exceptions import ImproperlyConfigured
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
+# A variable that is set but empty (``NAME=`` in an env file) counts as unset, so a
+# blank line copied from .env.example keeps the default instead of replacing it.
 def env(name: str, default: str | None = None) -> str | None:
-    return os.environ.get(name, default)
+    value = os.environ.get(name)
+    if value is None or not value.strip():
+        return default
+    return value
 
 
 def env_bool(name: str, default: bool = False) -> bool:
-    value = os.environ.get(name)
+    value = env(name)
     if value is None:
         return default
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
 def env_list(name: str, default: str = "") -> list[str]:
-    raw = os.environ.get(name, default)
+    raw = env(name, default) or ""
     return [item.strip() for item in raw.split(",") if item.strip()]
 
 

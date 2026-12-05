@@ -316,6 +316,9 @@ def start_totp_setup(user: User, request=None) -> dict:
         )
     secret = pyotp.random_base32()
     with transaction.atomic():
+        # Two set-ups at once (a double click, two tabs) take turns on the user's row, so the
+        # later one replaces the earlier secret instead of failing on the one-device rule.
+        User.objects.select_for_update().filter(pk=user.pk).first()
         TotpDevice.objects.filter(user=user, confirmed_at__isnull=True).delete()
         TotpDevice.objects.create(
             user=user, secret_enc=crypto.encrypt(secret, context=f"totp:{user.id}")

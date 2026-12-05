@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { QueryState } from '../../components/ui'
 import { api } from '../../lib/api'
-import { num, tzs, weekday } from '../../lib/format'
+import { num, plural, tzs, weekday } from '../../lib/format'
 import { useLang, useT } from '../../lib/i18n'
 import { useBusiness } from '../../lib/session'
 import type { Overview } from '../../lib/types'
@@ -39,10 +39,10 @@ export function OverviewPage() {
             <div className="sentence">{sentence(data.today.sales, tzs(data.today.net_tzs))}</div>
             <ul className="facts sub">
               <li>
-                <b>{num(data.active_sessions)}</b> {lang === 'sw' ? 'wanatumia sasa' : 'people online now'}
+                <b>{num(data.active_sessions)}</b> {lang === 'sw' ? 'wanatumia sasa' : `${plural(data.active_sessions, 'person', 'people')} online now`}
               </li>
               <li>
-                <b>{num(data.devices.online)}</b> {lang === 'sw' ? 'ruta hewani' : 'routers online'}
+                <b>{num(data.devices.online)}</b> {lang === 'sw' ? 'ruta hewani' : `${plural(data.devices.online, 'router', 'routers')} online`}
                 {data.devices.offline > 0 && (
                   <>
                     , <b style={{ color: 'var(--alarm)' }}>{num(data.devices.offline)}</b> {lang === 'sw' ? 'hazipo' : 'offline'}

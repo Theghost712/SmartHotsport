@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Dialog, ErrorNote, Field, LoadMore, PageHead, QueryState, Status, Table, useDialog } from '../../components/ui'
 import { api, query } from '../../lib/api'
-import { daysAgo, day, isoDate, num, tzs, when } from '../../lib/format'
+import { count, daysAgo, day, isoDate, localInputValue, num, plural, tzs, when } from '../../lib/format'
 import { useT } from '../../lib/i18n'
 import { usePaged } from '../../lib/paged'
 import type { AuditEntry, Business, Payment, Plan, ReconciliationRun } from '../../lib/types'
@@ -30,11 +30,11 @@ export function AdminSummaryPage() {
           {s && (
             <div className="today" style={{ borderBottom: 0, paddingBottom: 0 }}>
               <div className="sentence">
-                {num(s.online_payments)} online payments worth <span className="money">{tzs(s.online_payments_tzs)}</span> went to businesses' own accounts.
+                {count(s.online_payments, 'online payment', 'online payments')} worth <span className="money">{tzs(s.online_payments_tzs)}</span> went to businesses' own accounts.
               </div>
               <ul className="facts sub">
-                {Object.entries(s.businesses).map(([k, v]) => <li key={k}><b>{v}</b> {k} businesses</li>)}
-                {Object.entries(s.devices).map(([k, v]) => <li key={k}><b>{v}</b> routers {k.replace('_', ' ')}</li>)}
+                {Object.entries(s.businesses).map(([k, v]) => <li key={k}><b>{num(v)}</b> {k} {plural(v, 'business', 'businesses')}</li>)}
+                {Object.entries(s.devices).map(([k, v]) => <li key={k}><b>{num(v)}</b> {plural(v, 'router', 'routers')} {k.replace('_', ' ')}</li>)}
               </ul>
             </div>
           )}
@@ -287,7 +287,7 @@ export function AdminIncidentsPage() {
   const client = useQueryClient()
   const incidents = usePaged<Incident>(['incidents'], '/api/v1/admin/incidents')
   const businesses = usePaged<Business>(['admin-businesses', 'active'], '/api/v1/admin/businesses?status=active')
-  const [form, setForm] = useState(() => ({ title: '', description: '', severity: 'medium', personal_data_involved: false, detected_at: new Date().toISOString().slice(0, 16), business_ids: [] as string[] }))
+  const [form, setForm] = useState(() => ({ title: '', description: '', severity: 'medium', personal_data_involved: false, detected_at: localInputValue(new Date()), business_ids: [] as string[] }))
   const refresh = () => client.invalidateQueries({ queryKey: ['incidents'] })
   const create = useMutation({
     mutationFn: () => api('/api/v1/admin/incidents', { method: 'POST', body: { ...form, detected_at: new Date(form.detected_at).toISOString() } }),

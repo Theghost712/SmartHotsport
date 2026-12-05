@@ -56,3 +56,12 @@ def test_cashier_reads_but_cannot_create(api, make_business, make_user, add_memb
     url = f"/api/v1/businesses/{business.id}/locations"
     assert api.get(url).status_code == 200
     assert api.post(url, {"name": "x", "address": "y"}, format="json").status_code == 403
+
+
+def test_each_location_links_to_its_wifi_page(api, make_business, make_location, settings):
+    settings.PORTAL_BASE_URL = "https://wifi.example.tz"
+    business = make_business()
+    location = make_location(business)
+    login(api, owner_of(business))
+    rows = api.get(f"/api/v1/businesses/{business.id}/locations").json()
+    assert [row["portal_url"] for row in rows] == [f"https://wifi.example.tz/p/{location.id}/"]

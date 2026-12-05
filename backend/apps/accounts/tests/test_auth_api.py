@@ -290,3 +290,44 @@ class TestPasswordReset:
             format="json",
         )
         assert other.get("/api/v1/auth/me").status_code == 401
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_factor_setups_at_the_same_time_do_not_fail(make_user, monkeypatch):
+    """Found in the local preview: the 2FA page started set-up twice and the second failed."""
+    import threading
+
+    import pyotp
+    from django.db import connection
+
+    from apps.accounts import services
+    from apps.accounts.models import TotpDevice
+
+    user = make_user(platform_role=User.PlatformRole.SUPER_ADMIN)
+    barrier = threading.Barrier(2, timeout=10)
+    real_secret = pyotp.random_base32
+
+    def secret_after_both_arrive():
+        barrier.wait()  # both requests reach the database step together
+        return real_secret()
+
+    monkeypatch.setattr(pyotp, "random_base32", secret_after_both_arrive)
+    results, errors = [], []
+
+    def start():
+        try:
+            results.append(services.start_totp_setup(User.objects.get(pk=user.pk)))
+        except Exception as exc:  # noqa: BLE001 - the test reports any failure
+            errors.append(exc)
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=start) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
+    assert len(results) == 2
+    assert TotpDevice.objects.filter(user=user, confirmed_at__isnull=True).count() == 1

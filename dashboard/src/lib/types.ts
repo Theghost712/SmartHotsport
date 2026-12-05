@@ -36,6 +36,7 @@ export type Location = {
   address: string
   description: string
   status: 'active' | 'inactive'
+  portal_url: string
 }
 
 export type Device = {
