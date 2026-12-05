@@ -258,6 +258,14 @@ def _notify_status_change(device: NetworkDevice, *, went_offline: bool, at) -> N
         )
     else:
         body = f"SmartHotspot: kifaa '{device.name}' kimerudi hewani. Device back online."
+    notifications.notice(
+        device.business_id,
+        code="device_offline" if went_offline else "device_online",
+        text=f"{device.name} ({device.location.name}) "
+        + ("went offline" if went_offline else "is back online"),
+        level="warning" if went_offline else "info",
+        link="devices",
+    )
     for phone in _owner_phones(device.business_id):
         notifications.queue_message(
             channel="sms",

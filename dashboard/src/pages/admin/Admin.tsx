@@ -7,6 +7,7 @@ import { daysAgo, day, isoDate, num, tzs, when } from '../../lib/format'
 import { useT } from '../../lib/i18n'
 import { usePaged } from '../../lib/paged'
 import type { AuditEntry, Business, Payment, Plan, ReconciliationRun } from '../../lib/types'
+import { Conversation, type Ticket } from '../owner/Support'
 
 export function AdminSummaryPage() {
   const t = useT()
@@ -343,6 +344,82 @@ export function AdminIncidentsPage() {
           <div><button className="primary" disabled={create.isPending}>Record incident</button></div>
         </form>
       </div>
+    </>
+  )
+}
+
+type AdminUser = { id: string; phone: string; email: string | null; full_name: string; platform_role: string; is_active: boolean; two_factor_enabled: boolean; businesses: number; created_at: string }
+
+export function AdminUsersPage() {
+  const client = useQueryClient()
+  const [phone, setPhone] = useState('')
+  const [applied, setApplied] = useState('')
+  const users = usePaged<AdminUser>(['admin-users', applied], `/api/v1/admin/users${query({ phone: applied })}`)
+  const change = useMutation({
+    mutationFn: ({ id, action, reason }: { id: string; action: string; reason: string }) => api(`/api/v1/admin/users/${id}/${action}`, { method: 'POST', body: { reason } }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['admin-users'] }),
+  })
+  return (
+    <>
+      <PageHead title="Users" intro="Every account on the platform. A suspended user is signed out at once and cannot sign in until reactivated (FR-007)." />
+      <div className="panel stack">
+        <ErrorNote error={change.error} />
+        <form className="row" onSubmit={(e) => { e.preventDefault(); setApplied(phone) }}>
+          <Field label="Phone number"><input value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
+          <button>Search</button>
+        </form>
+        <QueryState query={users} isEmpty={!users.rows.length} empty="No users match.">
+          <Table rows={users.rows} rowKey={(u) => u.id} columns={[
+            { label: 'Name', cell: (u) => <><strong>{u.full_name}</strong><div className="small muted">{u.phone}</div></> },
+            { label: 'Role', cell: (u) => (u.platform_role === 'none' ? 'Business user' : u.platform_role.replace('_', ' ')) },
+            { label: 'Businesses', cell: (u) => u.businesses, numeric: true },
+            { label: 'Two-factor', cell: (u) => (u.two_factor_enabled ? 'On' : 'Off') },
+            { label: 'Status', cell: (u) => <Status value={u.is_active ? 'active' : 'suspended'} /> },
+            {
+              label: '',
+              cell: (u) => u.is_active ? (
+                <button className="danger" onClick={() => { const reason = prompt(`Why suspend ${u.full_name}?`); if (reason) change.mutate({ id: u.id, action: 'suspend', reason }) }}>Suspend</button>
+              ) : (
+                <button onClick={() => change.mutate({ id: u.id, action: 'reactivate', reason: '' })}>Reactivate</button>
+              ),
+            },
+          ]} />
+          <LoadMore next={users.next} onClick={() => users.fetchNextPage()} busy={users.isFetchingNextPage} />
+        </QueryState>
+      </div>
+    </>
+  )
+}
+
+export function AdminTicketsPage() {
+  const client = useQueryClient()
+  const [status, setStatus] = useState('open')
+  const tickets = usePaged<Ticket>(['admin-tickets', status], `/api/v1/admin/tickets${query({ status })}`)
+  const open = useDialog<string>()
+  const close = useMutation({
+    mutationFn: (id: string) => api(`/api/v1/admin/tickets/${id}/close`, { method: 'POST' }),
+    onSuccess: () => { client.invalidateQueries({ queryKey: ['admin-tickets'] }); open.close() },
+  })
+  return (
+    <>
+      <PageHead title="Support tickets" intro="Questions from businesses. The owner gets an SMS and a dashboard notice for every answer." />
+      <div className="tabs" role="tablist">
+        {['open', 'answered', 'closed'].map((s) => <button key={s} role="tab" aria-selected={status === s} onClick={() => setStatus(s)}>{s}</button>)}
+      </div>
+      <div className="panel">
+        <QueryState query={tickets} isEmpty={!tickets.rows.length} empty="Nothing here.">
+          <Table rows={tickets.rows} rowKey={(r) => r.id} onRowClick={(r) => open.open(r.id)} columns={[
+            { label: 'Business', cell: (r) => r.business_name },
+            { label: 'Question', cell: (r) => <><strong>{r.subject}</strong><div className="small muted">{r.opened_by_name}</div></> },
+            { label: 'Last change', cell: (r) => when(r.updated_at) },
+          ]} />
+          <LoadMore next={tickets.next} onClick={() => tickets.fetchNextPage()} busy={tickets.isFetchingNextPage} />
+        </QueryState>
+      </div>
+      {open.value && (
+        <Conversation path={`/api/v1/admin/tickets/${open.value}`} queryKey={['admin-ticket', open.value]} onClose={open.close}
+          actions={<button onClick={() => close.mutate(open.value!)}>Close ticket</button>} />
+      )}
     </>
   )
 }

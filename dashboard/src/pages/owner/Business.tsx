@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ErrorNote, Field, PageHead, QueryState, Status, Table } from '../../components/ui'
-import { api, ApiError } from '../../lib/api'
+import { api, ApiError, upload } from '../../lib/api'
 import { day, tzs, when } from '../../lib/format'
 import { useT } from '../../lib/i18n'
 import { useBusiness, useMe } from '../../lib/session'
@@ -185,6 +185,10 @@ export function SettingsPage() {
   })
   const fields = save.error instanceof ApiError ? save.error.fieldErrors() : {}
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [key]: e.target.value })
+  const logo = useMutation({
+    mutationFn: (file: File | null) => (file ? upload(`${base}/logo`, 'logo', file) : api(`${base}/logo`, { method: 'DELETE' }).then(() => undefined)),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['my-businesses'] }),
+  })
   if (!business) return null
   return (
     <>
@@ -205,6 +209,19 @@ export function SettingsPage() {
         </div>
         <div><button className="primary" disabled={save.isPending}>{t('Save changes')}</button></div>
       </form>
+      <section className="panel stack" style={{ marginTop: '1.25rem' }}>
+        <h2>Portal logo</h2>
+        <p className="small muted">Shown above your business name on the Wi-Fi login page. PNG or JPEG, up to 500 KB; it is resized to fit 480 × 160.</p>
+        <ErrorNote error={logo.error} />
+        {business.logo_updated_at && <img src={`${base}/logo?v=${business.logo_updated_at}`} alt="Current logo" style={{ maxHeight: 64, maxWidth: 240, objectFit: 'contain' }} />}
+        <div className="row">
+          <label className="button">
+            {business.logo_updated_at ? 'Replace logo' : 'Upload logo'}
+            <input type="file" accept="image/png,image/jpeg" className="visually-hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) logo.mutate(f); e.target.value = '' }} />
+          </label>
+          {business.logo_updated_at && <button className="danger" onClick={() => logo.mutate(null)} disabled={logo.isPending}>Remove logo</button>}
+        </div>
+      </section>
     </>
   )
 }

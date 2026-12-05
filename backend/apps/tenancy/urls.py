@@ -12,6 +12,11 @@ urlpatterns = [
         name="business-detail",
     ),
     path(
+        "businesses/<uuid:business_id>/logo",
+        views.BusinessLogoView.as_view(),
+        name="business-logo",
+    ),
+    path(
         "businesses/<uuid:business_id>/members",
         views.MembersView.as_view(),
         name="members",

@@ -20,6 +20,7 @@ class BusinessSerializer(serializers.ModelSerializer):
             "tcra_licence_type",
             "tcra_licence_expiry",
             "portal_color",
+            "logo_updated_at",
             "approved_at",
             "created_at",
         ]

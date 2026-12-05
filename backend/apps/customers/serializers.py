@@ -2,7 +2,7 @@ from rest_framework import serializers
 
 from apps.core.phone import mask_phone
 
-from .models import Customer
+from .models import BlockedDevice, Customer
 
 
 class CustomerSerializer(serializers.ModelSerializer):
@@ -31,4 +31,15 @@ class CustomerSerializer(serializers.ModelSerializer):
 
 class BlockSerializer(serializers.Serializer):
     blocked = serializers.BooleanField(default=True)
+    reason = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
+
+
+class BlockedDeviceSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = BlockedDevice
+        fields = ["id", "mac", "reason", "created_at"]
+
+
+class DeviceBlockSerializer(serializers.Serializer):
+    mac = serializers.CharField(max_length=32)
     reason = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")

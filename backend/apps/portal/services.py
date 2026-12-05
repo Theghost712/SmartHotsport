@@ -86,6 +86,10 @@ def check_voucher(*, raw_code: str, location: Location, mac: str = "", ip: str =
     if is_locked(identity):
         return CheckResult(valid=False, reason="locked")
     business = location.business
+    from apps.customers.services import is_device_blocked
+
+    if mac and is_device_blocked(business.pk, mac):
+        return CheckResult(valid=False, reason="blocked")
     if business.status != Business.Status.ACTIVE or location.status != Location.Status.ACTIVE:
         return CheckResult(valid=False, reason="unavailable")
     code = normalize_code(raw_code)

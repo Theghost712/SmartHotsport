@@ -92,6 +92,11 @@ def portal_page(request, location_id):
         "business": business,
         "location": location,
         "accent": business.portal_color,
+        "logo_url": (
+            f"/p/{location.pk}/logo.png?v={int(business.logo_updated_at.timestamp())}"
+            if business.logo_updated_at
+            else ""
+        ),
         "packages": [_package_card(p, lang) for p in offered_at(location)],
         "selling": selling,
         "nonce": nonce,
@@ -256,3 +261,16 @@ def api_payment_status(request, reference):
             time_left=duration(left["seconds_left"], lang),
         )
     return JsonResponse(data)
+
+
+@require_GET
+def portal_logo(request, location_id):
+    """The business logo for the portal page, cached by phones for a day (FR-069)."""
+    location = _location(location_id)
+    business = location.business
+    if not business.logo_png:
+        raise Http404
+    response = HttpResponse(bytes(business.logo_png), content_type="image/png")
+    response["Cache-Control"] = "public, max-age=86400"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response

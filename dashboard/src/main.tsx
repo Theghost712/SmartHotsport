@@ -13,13 +13,16 @@ import {
   AdminPlansPage,
   AdminReconciliationPage,
   AdminSummaryPage,
+  AdminTicketsPage,
   AdminTransactionsPage,
+  AdminUsersPage,
 } from './pages/admin/Admin'
 import { LoginPage, RegisterPage, ResetPasswordPage, TwoFactorPage, VerifyPhonePage } from './pages/auth/AuthPages'
 import { MerchantPage, SettingsPage, StaffPage, StartPage, SubscriptionPage } from './pages/owner/Business'
 import { CustomersPage, PaymentsPage, ReportsPage, SessionsPage } from './pages/owner/Money'
 import { DevicesPage, LocationsPage, PackagesPage } from './pages/owner/Network'
 import { OverviewPage } from './pages/owner/Overview'
+import { SupportPage } from './pages/owner/Support'
 import { VouchersPage } from './pages/owner/Vouchers'
 import './styles.css'
 
@@ -42,7 +45,7 @@ function RequireUser({ children, admin = false }: { children: ReactNode; admin?:
   const me = useMe()
   if (me.isPending) return <Loading />
   if (!me.data) return <Navigate to="/login" replace />
-  if (admin && me.data.platform_role !== 'super_admin') return <Navigate to="/" replace />
+  if (admin && me.data.platform_role === 'none') return <Navigate to="/" replace />
   if (admin && !me.data.two_factor_enabled) return <Navigate to="/2fa" replace />
   return <>{children}</>
 }
@@ -52,8 +55,9 @@ function Home() {
   const businesses = useMyBusinesses(!!me.data)
   if (me.isPending || (me.data && businesses.isPending)) return <Loading />
   if (!me.data) return <Navigate to="/login" replace />
-  if (me.data.platform_role === 'super_admin') {
-    return <Navigate to={me.data.two_factor_enabled ? '/admin/businesses' : '/2fa'} replace />
+  if (me.data.platform_role !== 'none') {
+    const landing = me.data.platform_role === 'support' ? '/admin/tickets' : '/admin/businesses'
+    return <Navigate to={me.data.two_factor_enabled ? landing : '/2fa'} replace />
   }
   const first = businesses.data?.[0]
   return <Navigate to={first ? `/b/${first.id}/` : '/start'} replace />
@@ -105,6 +109,7 @@ createRoot(document.getElementById('root')!).render(
               <Route path="staff" element={<StaffPage />} />
               <Route path="subscription" element={<SubscriptionPage />} />
               <Route path="settings" element={<SettingsPage />} />
+              <Route path="support" element={<SupportPage />} />
             </Route>
             <Route path="/admin" element={<RequireUser admin><AdminShell /></RequireUser>}>
               <Route index element={<Navigate to="businesses" replace />} />
@@ -115,6 +120,8 @@ createRoot(document.getElementById('root')!).render(
               <Route path="plans" element={<AdminPlansPage />} />
               <Route path="audit" element={<AdminAuditPage />} />
               <Route path="incidents" element={<AdminIncidentsPage />} />
+              <Route path="users" element={<AdminUsersPage />} />
+              <Route path="tickets" element={<AdminTicketsPage />} />
             </Route>
             <Route path="*" element={<NotFound />} />
           </Routes>

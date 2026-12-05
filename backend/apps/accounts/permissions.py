@@ -23,3 +23,19 @@ class IsSuperAdmin(BasePermission):
                 status_code=403,
             )
         return True
+
+
+class IsPlatformStaff(BasePermission):
+    """Super or Support Administrator with two-factor in this session (support tickets)."""
+
+    def has_permission(self, request, view) -> bool:
+        user = request.user
+        if not (user and user.is_authenticated and user.is_platform_admin):
+            return False
+        if not session_mfa_verified(request):
+            raise ServiceError(
+                "mfa_required",
+                "Sign in with two-factor authentication to use admin features.",
+                status_code=403,
+            )
+        return True

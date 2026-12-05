@@ -10,8 +10,13 @@ from apps.core.phone import normalize_phone
 from apps.tenancy.access import BusinessScopedAPIView, Role
 
 from . import services
-from .models import Customer
-from .serializers import BlockSerializer, CustomerSerializer
+from .models import BlockedDevice, Customer
+from .serializers import (
+    BlockedDeviceSerializer,
+    BlockSerializer,
+    CustomerSerializer,
+    DeviceBlockSerializer,
+)
 
 OWNER_MANAGER = frozenset({Role.OWNER, Role.MANAGER})
 OWNER = frozenset({Role.OWNER})
@@ -81,4 +86,56 @@ class CustomerPersonalDataView(BusinessScopedAPIView):
         from apps.payments.selectors import forget_customer_numbers
 
         forget_customer_numbers(customer)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class CustomerDetailView(BusinessScopedAPIView):
+    """One customer with purchase history and internet usage (FR-097, FR-098)."""
+
+    allowed_roles = {"GET": OWNER_MANAGER}
+
+    @extend_schema(responses={200: dict})
+    def get(self, request, business_id, customer_id):
+        from apps.payments.selectors import purchases_for_customer, usage_for_customer
+
+        customer = services.get_customer(self.business, customer_id)
+        purchases = purchases_for_customer(customer)
+        return Response(
+            {
+                **CustomerSerializer(customer).data,
+                "purchases": len([p for p in purchases if p["status"] in PAID]),
+                "history": purchases[-50:],
+                "usage": usage_for_customer(customer),
+            }
+        )
+
+
+class BlockedDevicesView(BusinessScopedAPIView):
+    """Phones blocked by MAC address (FR-099)."""
+
+    allowed_roles = {"GET": OWNER_MANAGER, "POST": OWNER_MANAGER}
+
+    @extend_schema(responses={200: BlockedDeviceSerializer(many=True)})
+    def get(self, request, business_id):
+        rows = BlockedDevice.objects.for_business(self.business)
+        return Response(BlockedDeviceSerializer(rows, many=True).data)
+
+    @extend_schema(request=DeviceBlockSerializer, responses={201: BlockedDeviceSerializer})
+    def post(self, request, business_id):
+        data = DeviceBlockSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        device = services.block_device(
+            actor=request.user, business=self.business, request=request, **data.validated_data
+        )
+        return Response(BlockedDeviceSerializer(device).data, status=status.HTTP_201_CREATED)
+
+
+class BlockedDeviceDetailView(BusinessScopedAPIView):
+    allowed_roles = {"DELETE": OWNER_MANAGER}
+
+    @extend_schema(responses={204: None})
+    def delete(self, request, business_id, device_id):
+        services.unblock_device(
+            actor=request.user, business=self.business, device_id=device_id, request=request
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)

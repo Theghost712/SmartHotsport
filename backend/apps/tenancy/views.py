@@ -2,6 +2,7 @@ from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.exceptions import NotFound
 from rest_framework.pagination import CursorPagination
+from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -168,3 +169,46 @@ class AdminBusinessStatusView(APIView):
             request=request,
         )
         return Response(BusinessSerializer(business).data)
+
+
+class BusinessLogoView(BusinessScopedAPIView):
+    """Upload or remove the portal logo (FR-069). Owner only."""
+
+    parser_classes = [MultiPartParser]
+    allowed_roles = {"GET": ALL_ROLES, "PUT": OWNER, "DELETE": OWNER}
+    writable_while_pending = True
+
+    @extend_schema(responses={200: None})
+    def get(self, request, business_id):
+        from django.http import HttpResponse
+
+        if not self.business.logo_png:
+            raise ServiceError("not_found", "No logo yet.", status_code=404)
+        return HttpResponse(bytes(self.business.logo_png), content_type="image/png")
+
+    @extend_schema(
+        request={
+            "multipart/form-data": {
+                "type": "object",
+                "properties": {"logo": {"type": "string", "format": "binary"}},
+            }
+        },
+        responses={204: None},
+    )
+    def put(self, request, business_id):
+        from .logo import set_logo
+
+        set_logo(
+            actor=request.user,
+            business=self.business,
+            upload=request.FILES.get("logo"),
+            request=request,
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @extend_schema(responses={204: None})
+    def delete(self, request, business_id):
+        from .logo import remove_logo
+
+        remove_logo(actor=request.user, business=self.business, request=request)
+        return Response(status=status.HTTP_204_NO_CONTENT)

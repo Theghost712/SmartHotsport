@@ -107,3 +107,64 @@ def delete_personal_data(*, actor, customer: Customer, request=None) -> Customer
         request=request,
     )
     return customer
+
+
+def normalize_mac(raw: str) -> str:
+    hexdigits = "".join(ch for ch in (raw or "").upper() if ch in "0123456789ABCDEF")
+    if len(hexdigits) != 12:
+        raise ServiceError("invalid_mac", "Enter a MAC address like AA:BB:CC:DD:EE:FF.")
+    return ":".join(hexdigits[i : i + 2] for i in range(0, 12, 2))
+
+
+def is_device_blocked(business_id, mac: str) -> bool:
+    from .models import BlockedDevice
+
+    try:
+        mac = normalize_mac(mac)
+    except ServiceError:
+        return False
+    return BlockedDevice.objects.for_business(business_id).filter(mac=mac).exists()
+
+
+def block_device(*, actor, business, mac: str, reason: str = "", request=None):
+    from .models import BlockedDevice
+
+    mac = normalize_mac(mac)
+    device, created = BlockedDevice.all_objects.get_or_create(
+        business=business, mac=mac, defaults={"reason": reason[:200], "blocked_by": actor}
+    )
+    if created:
+        audit.record(
+            "customer.device_blocked",
+            actor=actor,
+            business=business,
+            obj=device,
+            request=request,
+            details={"mac": mac},
+        )
+        # End any session that phone has now (FR-099: "by current device").
+        from apps.radius.models import Radacct
+        from apps.radius.sessions import disconnect_session
+
+        for session in Radacct.objects.filter(
+            business_id=business.pk, callingstationid=mac, acctstoptime__isnull=True
+        ):
+            disconnect_session(session, cause="Admin-Reset")
+    return device
+
+
+def unblock_device(*, actor, business, device_id, request=None) -> None:
+    from .models import BlockedDevice
+
+    device = BlockedDevice.objects.for_business(business).filter(pk=device_id).first()
+    if device is None:
+        raise ServiceError("not_found", "Blocked device not found.", status_code=404)
+    audit.record(
+        "customer.device_unblocked",
+        actor=actor,
+        business=business,
+        obj=device,
+        request=request,
+        details={"mac": device.mac},
+    )
+    device.delete()
