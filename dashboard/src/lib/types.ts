@@ -181,6 +181,8 @@ export type Merchant = {
   status: 'pending' | 'verified' | 'disabled'
   verified_at: string | null
   last_error: string
+  /** For aggregators that call back to a per-business URL (AzamPay); null otherwise. */
+  callback_url: string | null
 }
 
 export type Plan = {
