@@ -32,6 +32,7 @@ backend/            Django project (API, captive portal, background jobs)
   apps/catalog/     packages and where they are offered
   apps/vouchers/    voucher codes, batches, status rules (database trigger)
   apps/devices/     routers, tunnel addresses, set-up scripts, health checks, drivers
+                    (MikroTik; TP-Link Omada controllers, docs/adr/0003)
   apps/radius/      RADIUS schema and views, sessions, usage roll-up, Disconnect
   apps/portal/      captive portal pages (Kiswahili first) and the router login page
   apps/customers/   buyers' numbers, consent, block, export and deletion
@@ -44,7 +45,7 @@ backend/            Django project (API, captive portal, background jobs)
   tests/            cross-module tests (tenant isolation, FreeRADIUS end to end)
 deploy/freeradius/  FreeRADIUS 3.2 module and virtual servers
 deploy/postgres/    database roles
-docs/adr/           design decisions made during the build (0002: AzamPay)
+docs/adr/           design decisions made during the build (0002: AzamPay, 0003: Omada/Ruijie)
 .github/workflows/  CI
 deploy/             Compose (server 1), Nginx, FreeRADIUS (both servers), PostgreSQL, Prometheus, WAL-G backups
 loadtest/           Locust and RADIUS load scripts

@@ -1,6 +1,7 @@
 """Router registration, set-up scripts, secret rotation, removal and health (SRS 3.4)."""
 
 import hashlib
+import json
 import logging
 import secrets
 from datetime import timedelta
@@ -18,7 +19,7 @@ from apps.tenancy.models import BusinessMember
 
 from . import keys, setup_script
 from .addressing import address_for, next_host_index
-from .drivers import get_driver
+from .drivers import get_driver, omada
 from .models import DeviceHealth, NetworkDevice
 
 logger = logging.getLogger(__name__)
@@ -49,15 +50,26 @@ def get_device(business, device_id) -> NetworkDevice:
 
 
 @transaction.atomic
-def register_device(*, actor, business, location_id, name: str, request=None) -> NetworkDevice:
+def register_device(
+    *,
+    actor,
+    business,
+    location_id,
+    name: str,
+    vendor: str = NetworkDevice.Vendor.MIKROTIK,
+    request=None,
+) -> NetworkDevice:
     location = Location.objects.for_business(business).filter(pk=location_id).first()
     if location is None:
         raise ServiceError("unknown_location", "Location not found.", status_code=400)
+    if vendor not in NetworkDevice.Vendor.values:
+        raise ServiceError("unknown_vendor", "That router make is not supported.", status_code=400)
     index = next_host_index()
     device = NetworkDevice.objects.create(
         business=business,
         location=location,
         name=name,
+        vendor=vendor,
         host_index=index,
         tunnel_ip=address_for(index, 1),
         tunnel_ip_secondary=address_for(index, 2),
@@ -68,7 +80,47 @@ def register_device(*, actor, business, location_id, name: str, request=None) ->
         business=business,
         obj=device,
         request=request,
-        details={"location_id": str(location.id), "tunnel_ip": device.tunnel_ip},
+        details={
+            "location_id": str(location.id),
+            "tunnel_ip": device.tunnel_ip,
+            "vendor": device.vendor,
+        },
+    )
+    return device
+
+
+@transaction.atomic
+def configure_omada(*, actor, device: NetworkDevice, settings_in: dict, request=None):
+    """Save an Omada controller's details, encrypted (docs/adr/0003).
+
+    The caller then runs ``check_device`` to log in with them; a device whose check
+    passes goes online and is checked like any other from then on.
+    """
+    device = NetworkDevice.all_objects.select_for_update().get(pk=device.pk)
+    if device.status == NetworkDevice.Status.REMOVED:
+        raise ServiceError("device_removed", "This device has been removed.", status_code=409)
+    if device.vendor != NetworkDevice.Vendor.OMADA:
+        raise ServiceError(
+            "wrong_vendor", "This device is not an Omada controller.", status_code=409
+        )
+    try:
+        clean = omada.validate_config(settings_in)
+    except ValueError as exc:
+        raise ServiceError("invalid_omada_settings", f"Check the Omada details: {exc}.") from exc
+    device.api_password_enc = crypto.encrypt(json.dumps(clean), context=_api_context(device))
+    device.save(update_fields=["api_password_enc", "updated_at"])
+    audit.record(
+        "device.omada_configured",
+        actor=actor,
+        business=device.business,
+        obj=device,
+        request=request,
+        details={
+            "controller_url": clean["controller_url"],
+            "site": clean["site"],
+            "version": clean["version"],
+            "verify_tls": clean["verify_tls"],
+        },
     )
     return device
 
@@ -110,6 +162,12 @@ def issue_setup_script(*, actor, device: NetworkDevice, request=None, rotation=F
     )
     if device.status == NetworkDevice.Status.REMOVED:
         raise ServiceError("device_removed", "This device has been removed.", status_code=409)
+    if device.vendor != NetworkDevice.Vendor.MIKROTIK:
+        raise ServiceError(
+            "not_for_vendor",
+            "Only MikroTik routers use a set-up script. Save the controller details instead.",
+            status_code=409,
+        )
     wg_private, wg_public = keys.wireguard_keypair()
     secret = keys.random_secret(32)
     api_password = keys.random_secret(24)
@@ -278,8 +336,9 @@ def _notify_status_change(device: NetworkDevice, *, went_offline: bool, at) -> N
 
 
 def devices_to_check():
+    """Devices that can answer: not removed, and set up (tunnel key or saved settings)."""
     return NetworkDevice.all_objects.exclude(status=NetworkDevice.Status.REMOVED).exclude(
-        status=NetworkDevice.Status.PENDING_SETUP, wg_public_key=""
+        status=NetworkDevice.Status.PENDING_SETUP, wg_public_key="", api_password_enc=""
     )
 
 

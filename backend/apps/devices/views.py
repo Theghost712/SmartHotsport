@@ -13,6 +13,7 @@ from .serializers import (
     DeviceCreateSerializer,
     DeviceHealthSerializer,
     DeviceSerializer,
+    OmadaSettingsSerializer,
     SetupScriptSerializer,
 )
 
@@ -77,6 +78,28 @@ class DeviceSetupScriptView(BusinessScopedAPIView):
 
 class DeviceRotateSecretsView(DeviceSetupScriptView):
     rotation = True
+
+
+class DeviceOmadaView(BusinessScopedAPIView):
+    """Save an Omada controller's details, then check them by logging in."""
+
+    allowed_roles = {"PUT": OWNER_MANAGER}
+
+    @extend_schema(request=OmadaSettingsSerializer, responses={200: DeviceSerializer})
+    def put(self, request, business_id, device_id):
+        data = OmadaSettingsSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        device = services.configure_omada(
+            actor=request.user,
+            device=services.get_device(self.business, device_id),
+            settings_in=data.validated_data,
+            request=request,
+        )
+        services.check_device(device)
+        device.refresh_from_db()
+        response = Response(DeviceSerializer(device).data)
+        response["Cache-Control"] = "no-store"
+        return response
 
 
 class DeviceHealthView(BusinessScopedAPIView):

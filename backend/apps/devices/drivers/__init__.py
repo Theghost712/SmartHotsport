@@ -14,6 +14,10 @@ def get_driver(device) -> DeviceDriver:
         from .mikrotik import MikroTikDriver
 
         return MikroTikDriver()
+    if device.vendor == "omada":
+        from .omada import OmadaDriver
+
+        return OmadaDriver()
     raise DriverError(f"No driver for vendor {device.vendor}")
 
 

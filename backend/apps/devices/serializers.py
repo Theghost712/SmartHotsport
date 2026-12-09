@@ -37,6 +37,27 @@ class DeviceSerializer(serializers.ModelSerializer):
 class DeviceCreateSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=80)
     location_id = serializers.UUIDField()
+    vendor = serializers.ChoiceField(
+        choices=NetworkDevice.Vendor.choices, default=NetworkDevice.Vendor.MIKROTIK
+    )
+
+
+class OmadaSettingsSerializer(serializers.Serializer):
+    """An Omada controller and its Hotspot Operator account (docs/adr/0003)."""
+
+    controller_url = serializers.CharField(
+        max_length=200, help_text="For example https://omada.example.com:8043"
+    )
+    controller_id = serializers.CharField(
+        max_length=64, help_text="The ID in the controller's address after the host"
+    )
+    site = serializers.CharField(max_length=80, help_text="The site name, for example Default")
+    username = serializers.CharField(max_length=80, help_text="Hotspot Operator user name")
+    password = serializers.CharField(max_length=128, write_only=True)
+    version = serializers.CharField(max_length=20, help_text="Controller version, e.g. 5.15.20")
+    verify_tls = serializers.BooleanField(
+        default=True, help_text="Turn off only for a controller with a self-signed certificate"
+    )
 
 
 class SetupScriptSerializer(serializers.Serializer):
