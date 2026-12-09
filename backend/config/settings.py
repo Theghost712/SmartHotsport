@@ -309,6 +309,34 @@ PAYMENT_PROVIDERS = dict(
     item.split("=", 1) for item in env_list("PAYMENT_PROVIDERS", _DEFAULT_PROVIDERS) if item
 )
 FAKE_PROVIDER_SECRET = env("FAKE_PROVIDER_SECRET", "dev-fake-provider-secret")
+
+# AzamPay (docs/adr/0002). Switch it on with
+# PAYMENT_PROVIDERS=azampay=apps.payments.providers.azampay.AzamPayProvider.
+AZAMPAY_ENVIRONMENT = env("AZAMPAY_ENVIRONMENT", "sandbox")
+_AZAMPAY_URLS = {
+    "sandbox": ("https://authenticator-sandbox.azampay.co.tz", "https://sandbox.azampay.co.tz"),
+    "production": ("https://authenticator.azampay.co.tz", "https://checkout.azampay.co.tz"),
+}
+if AZAMPAY_ENVIRONMENT not in _AZAMPAY_URLS:
+    raise ImproperlyConfigured("AZAMPAY_ENVIRONMENT must be 'sandbox' or 'production'")
+# The AzamPay portal shows the exact URLs for an app; set these if they differ.
+AZAMPAY_AUTH_URL = env("AZAMPAY_AUTH_URL", _AZAMPAY_URLS[AZAMPAY_ENVIRONMENT][0]).rstrip("/")
+AZAMPAY_CHECKOUT_URL = env("AZAMPAY_CHECKOUT_URL", _AZAMPAY_URLS[AZAMPAY_ENVIRONMENT][1]).rstrip(
+    "/"
+)
+# AzamPay "provider" names the portal may sell through: Airtel, Tigo, Halopesa, Mpesa.
+AZAMPAY_OPERATORS = env_list("AZAMPAY_OPERATORS", "Airtel,Tigo,Halopesa,Mpesa")
+AZAMPAY_TIMEOUT_SECONDS = int(env("AZAMPAY_TIMEOUT_SECONDS", "20"))
+# Secret behind each business's callback URL token. Changing it changes every URL.
+AZAMPAY_CALLBACK_SECRET = env(
+    "AZAMPAY_CALLBACK_SECRET", "" if IS_PRODUCTION else "dev-azampay-callback-secret"
+)
+AZAMPAY_CALLBACK_BASE_URL = env("AZAMPAY_CALLBACK_BASE_URL", PORTAL_BASE_URL).rstrip("/")
+# AzamPay's RSA public key (PEM). When set, every callback must carry a valid signature.
+AZAMPAY_CALLBACK_PUBLIC_KEY = env("AZAMPAY_CALLBACK_PUBLIC_KEY", "")
+AZAMPAY_CALLBACK_SIGNATURE_HASH = env("AZAMPAY_CALLBACK_SIGNATURE_HASH", "sha256")
+if "azampay" in PAYMENT_PROVIDERS and IS_PRODUCTION and not AZAMPAY_CALLBACK_SECRET:
+    raise ImproperlyConfigured("AZAMPAY_CALLBACK_SECRET must be set when AzamPay is enabled")
 PAYMENT_TIMEOUT_SECONDS = 5 * 60  # SDD 7.3: Pending over 5 minutes becomes Expired
 PAYMENT_START_LIMIT = 5  # per 10 minutes per device and per number (SDD 10.6)
 ACTIVATION_FIRST_CHECK_SECONDS = 15

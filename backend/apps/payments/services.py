@@ -442,11 +442,15 @@ def apply_failure(payment_id, *, reason: str) -> Payment:
 # --- payment callbacks (SDD 8.4) -------------------------------------------------
 
 
-def handle_callback(provider_name: str, *, headers, body: bytes) -> str:
-    """Verify, store and act on one callback. Returns what happened, for the response."""
+def handle_callback(provider_name: str, *, headers, body: bytes, params=None) -> str:
+    """Verify, store and act on one callback. Returns what happened, for the response.
+
+    ``params`` are the webhook URL's parameters, such as the per-business token that
+    providers without signed callbacks put in the callback URL (docs/adr/0002).
+    """
     provider = get_provider(provider_name)
     try:
-        event = provider.verify_callback(headers=headers, body=body)
+        event = provider.verify_callback(headers=headers, body=body, params=params or {})
     except SignatureError as exc:
         PaymentEvent.objects.create(
             provider=provider_name,

@@ -27,6 +27,11 @@ urlpatterns = [
     path("api/v1/admin/", include("apps.accounts.admin_urls")),
     path("d/setup/<str:token>.rsc", setup_script_download, name="device-setup-download"),
     path("webhooks/payments/<slug:provider>/", payment_webhook, name="payment-webhook"),
+    path(
+        "webhooks/payments/<slug:provider>/<str:hook>/",
+        payment_webhook,
+        name="payment-webhook-hook",
+    ),
     path("", include("apps.portal.urls")),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="api-docs"),
