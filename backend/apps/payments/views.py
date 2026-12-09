@@ -209,9 +209,14 @@ class AdminReconciliationResolveView(APIView):
 
 @csrf_exempt
 @require_POST
-def payment_webhook(request, provider):
+def payment_webhook(request, provider, hook=""):
+    params = request.GET.dict()
+    if hook:
+        params["hook"] = hook
     try:
-        outcome = services.handle_callback(provider, headers=request.headers, body=request.body)
+        outcome = services.handle_callback(
+            provider, headers=request.headers, body=request.body, params=params
+        )
     except ProviderError:
         return HttpResponse(status=404)
     if outcome == "rejected":

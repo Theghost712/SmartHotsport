@@ -118,7 +118,9 @@ class FakeProvider:
             raw={"status": state["status"]},
         )
 
-    def verify_callback(self, *, headers: Mapping[str, str], body: bytes) -> CallbackEvent:
+    def verify_callback(
+        self, *, headers: Mapping[str, str], body: bytes, params: Mapping[str, str] | None = None
+    ) -> CallbackEvent:
         lowered = {key.lower(): value for key, value in headers.items()}
         try:
             timestamp = int(lowered.get("x-fake-timestamp", ""))

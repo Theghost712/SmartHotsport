@@ -140,6 +140,9 @@ jobs:
       - name: Lint
         run: npx oxlint src
 
+      - name: Unit tests
+        run: npm test
+
       - name: Known vulnerabilities in dependencies
         run: npm audit --omit=dev --audit-level=high
 

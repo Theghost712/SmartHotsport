@@ -1,8 +1,10 @@
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.core.phone import mask_phone
 
 from .models import MerchantAccount, Payment, ReconciliationItem, ReconciliationRun, Refund
+from .providers import ProviderError, get_provider
 
 
 class PaymentSerializer(serializers.ModelSerializer):
@@ -77,6 +79,8 @@ class RefundCreateSerializer(serializers.Serializer):
 
 
 class MerchantAccountSerializer(serializers.ModelSerializer):
+    callback_url = serializers.SerializerMethodField()
+
     class Meta:
         model = MerchantAccount
         fields = [
@@ -86,7 +90,17 @@ class MerchantAccountSerializer(serializers.ModelSerializer):
             "verified_at",
             "last_error",
             "updated_at",
+            "callback_url",
         ]
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_callback_url(self, merchant) -> str | None:
+        """The URL to register with the aggregator, for adapters that need one (AzamPay)."""
+        try:
+            build = getattr(get_provider(merchant.provider), "callback_url", None)
+            return build(merchant) if build else None
+        except ProviderError:
+            return None
 
 
 class MerchantAccountWriteSerializer(serializers.Serializer):

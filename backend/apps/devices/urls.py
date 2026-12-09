@@ -18,6 +18,11 @@ urlpatterns = [
         name="device-rotate-secrets",
     ),
     path(
+        f"{base}/<uuid:device_id>/omada-controller",
+        views.DeviceOmadaView.as_view(),
+        name="device-omada-controller",
+    ),
+    path(
         f"{base}/<uuid:device_id>/health",
         views.DeviceHealthView.as_view(),
         name="device-health",

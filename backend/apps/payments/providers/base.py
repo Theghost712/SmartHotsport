@@ -79,7 +79,10 @@ class PaymentProvider(Protocol):
 
     def query_status(self, *, merchant, reference: str) -> StatusResult: ...
 
-    def verify_callback(self, *, headers: Mapping[str, str], body: bytes) -> CallbackEvent: ...
+    def verify_callback(
+        self, *, headers: Mapping[str, str], body: bytes, params: Mapping[str, str] | None = None
+    ) -> CallbackEvent:
+        """Check and parse one callback. ``params`` holds the webhook URL's parameters."""
 
     def refund(
         self, *, merchant, payment, amount_tzs: int, idempotency_key: str
@@ -88,7 +91,15 @@ class PaymentProvider(Protocol):
     def fetch_report(self, *, merchant, day: date) -> list[ReportLine]: ...
 
 
-REDACTED_KEYS = {"msisdn", "phone", "phone_number", "account_number", "accountNumber", "name"}
+REDACTED_KEYS = {
+    "msisdn",
+    "phone",
+    "phone_number",
+    "account_number",
+    "accountNumber",
+    "name",
+    "password",
+}
 
 
 def redact(payload):

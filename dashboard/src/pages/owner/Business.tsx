@@ -6,6 +6,7 @@ import { ErrorNote, Field, PageHead, QueryState, Status, Table } from '../../com
 import { api, ApiError, upload } from '../../lib/api'
 import { day, tzs, when } from '../../lib/format'
 import { useT } from '../../lib/i18n'
+import { buildCredentials, credentialFields, isAzamPay, missingFields, providerName } from '../../lib/merchant'
 import { useBusiness, useMe } from '../../lib/session'
 import type { Business, Member, Merchant, Role, Subscription } from '../../lib/types'
 
@@ -24,11 +25,18 @@ export function MerchantPage() {
       }
     },
   })
-  const [form, setForm] = useState({ provider: '', external_merchant_id: '', api_key: '', api_secret: '' })
+  const [form, setForm] = useState({ provider: '', external_merchant_id: '' })
+  const [details, setDetails] = useState<Record<string, string>>({})
+  const fields = credentialFields(form.provider)
+  const missing = missingFields(form.provider, details)
   const save = useMutation({
     mutationFn: () => api(`${base}/merchant-account`, {
       method: 'PUT',
-      body: { provider: form.provider, external_merchant_id: form.external_merchant_id, credentials: { api_key: form.api_key, api_secret: form.api_secret } },
+      body: {
+        provider: providerName(form.provider),
+        external_merchant_id: form.external_merchant_id,
+        credentials: buildCredentials(form.provider, details),
+      },
     }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['merchant', businessId] }),
   })
@@ -52,6 +60,12 @@ export function MerchantPage() {
                   {m.verified_at && <li>Verified {when(m.verified_at)}</li>}
                 </ul>
                 {m.last_error && <div className="notice danger">{m.last_error}</div>}
+                {m.callback_url && (
+                  <div className="stack">
+                    <p className="muted">Register this callback URL for your app in the AzamPay portal, exactly as shown:</p>
+                    <code className="voucher-code" style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{m.callback_url}</code>
+                  </div>
+                )}
                 <ErrorNote error={verify.error} />
                 {m.status !== 'verified' && <button className="primary" onClick={() => verify.mutate()} disabled={verify.isPending}>Check with the aggregator</button>}
               </>
@@ -64,11 +78,20 @@ export function MerchantPage() {
           <form className="form" onSubmit={(e) => { e.preventDefault(); save.mutate() }}>
             <h2>{m ? 'Replace details' : 'Add details'}</h2>
             <ErrorNote error={save.error} />
-            <Field label="Aggregator" hint="The short name SmartHotspot support gave you, for example the aggregator's name."><input value={form.provider} onChange={(e) => setForm({ ...form, provider: e.target.value })} required /></Field>
-            <Field label="Merchant ID"><input value={form.external_merchant_id} onChange={(e) => setForm({ ...form, external_merchant_id: e.target.value })} required /></Field>
-            <Field label="API key"><input value={form.api_key} onChange={(e) => setForm({ ...form, api_key: e.target.value })} autoComplete="off" /></Field>
-            <Field label="API secret" hint="Stored encrypted. It is never shown again."><input type="password" value={form.api_secret} onChange={(e) => setForm({ ...form, api_secret: e.target.value })} autoComplete="off" /></Field>
-            <button className="primary" disabled={save.isPending}>{t('Save')}</button>
+            <Field label="Aggregator" hint="The short name SmartHotspot support gave you, for example azampay."><input value={form.provider} onChange={(e) => setForm({ ...form, provider: e.target.value })} required /></Field>
+            <Field label="Merchant ID" hint={isAzamPay(form.provider) ? 'Your AzamPay merchant or account number, for your records.' : undefined}><input value={form.external_merchant_id} onChange={(e) => setForm({ ...form, external_merchant_id: e.target.value })} required /></Field>
+            {fields.map((field) => (
+              <Field key={field.key} label={field.optional ? field.label : `${field.label} *`} hint={field.hint}>
+                <input
+                  type={field.secret ? 'password' : 'text'}
+                  value={details[field.key] ?? ''}
+                  onChange={(e) => setDetails({ ...details, [field.key]: e.target.value })}
+                  autoComplete="off"
+                  required={!field.optional}
+                />
+              </Field>
+            ))}
+            <button className="primary" disabled={save.isPending || missing.length > 0}>{t('Save')}</button>
             {save.isSuccess && <div className="notice">Saved. Now check it with the aggregator.</div>}
           </form>
         </section>
