@@ -163,7 +163,8 @@ jobs:
           for i in $(seq 1 30); do docker exec db pg_isready -U smarthotspot && break; sleep 1; done
           ENV="-e DJANGO_SECRET_KEY=ci-only-secret -e RADIUS_SECRET_KEY=ci-only \
             -e SMARTHOTSPOT_ENCRYPTION_KEYS=ci:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY= \
-            -e DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1 -e DB_HOST=db -e DB_PASSWORD=smarthotspot"
+            -e DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1 -e DB_HOST=db -e DB_PASSWORD=smarthotspot \
+            -e TRUSTED_PROXY_NETWORKS=127.0.0.1/32"
           docker run --rm --network ci $ENV smarthotspot-backend:ci python manage.py migrate --noinput
           docker run -d --name web --network ci -p 8000:8000 $ENV smarthotspot-backend:ci
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/healthz && exit 0; sleep 1; done
