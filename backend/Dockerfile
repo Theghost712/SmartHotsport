@@ -15,7 +15,7 @@ RUN pip install -r requirements.txt
 COPY --chown=smarthotspot:smarthotspot . .
 # collectstatic needs settings that load; real secrets come from the environment at run time.
 RUN DJANGO_SECRET_KEY=build-only SMARTHOTSPOT_ENCRYPTION_KEYS=build:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY= \
-    RADIUS_SECRET_KEY=build-only DJANGO_ALLOWED_HOSTS=localhost \
+    RADIUS_SECRET_KEY=build-only DJANGO_ALLOWED_HOSTS=localhost TRUSTED_PROXY_NETWORKS=127.0.0.1/32 \
     python manage.py collectstatic --noinput
 
 USER smarthotspot
