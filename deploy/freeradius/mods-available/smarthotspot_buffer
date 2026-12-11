@@ -1,0 +1,10 @@
+# Disk buffer for server 2's accounting (SDD 3.1). Install as
+# /etc/freeradius/3.0/mods-enabled/smarthotspot_buffer on server 2.
+detail smarthotspot_buffer {
+	filename = "${radacctdir}/smarthotspot-buffer/detail-%Y%m%d:%H"
+	escape_filenames = no
+	permissions = 0600
+	header = "%t"
+	locking = yes
+	log_packet_header = no
+}

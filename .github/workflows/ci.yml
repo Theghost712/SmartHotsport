@@ -1,0 +1,171 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: ["**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: smarthotspot
+          POSTGRES_USER: smarthotspot
+          POSTGRES_PASSWORD: smarthotspot
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U smarthotspot"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DJANGO_ENV: test
+      DB_HOST: localhost
+      DB_NAME: smarthotspot
+      DB_USER: smarthotspot
+      DB_PASSWORD: smarthotspot
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Lint
+        run: |
+          ruff check .
+          ruff format --check .
+
+      - name: Known vulnerabilities in dependencies
+        run: |
+          pip install pip-audit
+          pip-audit -r requirements.txt
+
+      - name: Migrations are up to date
+        run: python manage.py makemigrations --check --dry-run
+
+      - name: API schema is valid
+        run: python manage.py spectacular --validate --fail-on-warn --file /tmp/schema.yml
+
+      - name: Tests (including the tenant isolation suite)
+        run: python -m pytest
+
+  radius:
+    # FreeRADIUS 3.2 with deploy/freeradius/ against the real schema (SDD 6, phase 2 gate).
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: smarthotspot
+          POSTGRES_USER: smarthotspot
+          POSTGRES_PASSWORD: smarthotspot
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U smarthotspot"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DJANGO_ENV: test
+      DB_HOST: localhost
+      DB_NAME: smarthotspot
+      DB_USER: smarthotspot
+      DB_PASSWORD: smarthotspot
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install FreeRADIUS
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+            freeradius freeradius-postgresql freeradius-utils
+          sudo systemctl stop freeradius || true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: RADIUS end-to-end tests
+        run: sudo -E env "PATH=$PATH" python -m pytest tests/test_freeradius_integration.py -v
+
+  dashboard:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check
+        run: npx tsc -b
+
+      - name: Lint
+        run: npx oxlint src
+
+      - name: Known vulnerabilities in dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Build
+        run: npm run build
+
+  images:
+    # SDD 12.4: every pull request builds the release images (they are pushed only on a tag).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Backend image
+        run: docker build -t smarthotspot-backend:ci backend
+      - name: Nginx image with the dashboard
+        run: docker build -f deploy/compose/nginx.Dockerfile -t smarthotspot-nginx:ci .
+      - name: Backend image starts and answers its health check
+        run: |
+          docker network create ci
+          docker run -d --name db --network ci -e POSTGRES_DB=smarthotspot \
+            -e POSTGRES_USER=smarthotspot -e POSTGRES_PASSWORD=smarthotspot postgres:16
+          for i in $(seq 1 30); do docker exec db pg_isready -U smarthotspot && break; sleep 1; done
+          ENV="-e DJANGO_SECRET_KEY=ci-only-secret -e RADIUS_SECRET_KEY=ci-only \
+            -e SMARTHOTSPOT_ENCRYPTION_KEYS=ci:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY= \
+            -e DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1 -e DB_HOST=db -e DB_PASSWORD=smarthotspot"
+          docker run --rm --network ci $ENV smarthotspot-backend:ci python manage.py migrate --noinput
+          docker run -d --name web --network ci -p 8000:8000 $ENV smarthotspot-backend:ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/healthz && exit 0; sleep 1; done
+          docker logs web; exit 1
+

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ t.terms_link }}</title>
+<style>body{margin:0;font:16px/1.5 system-ui,sans-serif;color:#1d232b}main{max-width:640px;margin:0 auto;padding:16px}</style>
+</head>
+<body><main>
+<h1>{{ t.terms_link }}</h1>
+{% if lang == "en" %}
+<p>Internet access at {{ location.name }} is sold by {{ business.name }}, which is responsible for this service and is the controller of your personal data. SmartHotspot processes the data for {{ business.name }}.</p>
+<p>We keep your phone number only if you give it to pay or to receive your voucher code. It is used to send the code and payment messages, and is kept while you use the service and for up to 24 months after, unless the law requires longer for payment records. You can ask {{ business.name }} for a copy of your data or for its deletion.</p>
+<p>A voucher works for the time, data and number of devices shown when you buy it. Unused time is lost at the end of the validity period. A voucher that was paid for and never used can be refunded on request.</p>
+{% else %}
+<p>Huduma ya intaneti katika {{ location.name }} inauzwa na {{ business.name }}, ambaye anawajibika kwa huduma hii na ndiye mdhibiti wa taarifa zako binafsi. SmartHotspot inachakata taarifa hizo kwa niaba ya {{ business.name }}.</p>
+<p>Tunahifadhi namba yako ya simu ukiitoa tu kwa ajili ya kulipa au kupokea namba ya vocha. Inatumika kukutumia namba na ujumbe wa malipo, na inahifadhiwa unapotumia huduma na hadi miezi 24 baadaye, isipokuwa sheria ikitaka muda mrefu zaidi kwa kumbukumbu za malipo. Unaweza kumwomba {{ business.name }} nakala ya taarifa zako au azifute.</p>
+<p>Vocha inafanya kazi kwa muda, data na idadi ya vifaa vilivyoonyeshwa wakati wa kununua. Muda usiotumika hupotea mwisho wa kipindi cha matumizi. Vocha iliyolipiwa na haijatumika inaweza kurudishiwa pesa ukiomba.</p>
+{% endif %}
+</main></body></html>

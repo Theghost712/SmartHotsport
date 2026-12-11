@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Django
+backend/staticfiles/
+*.sqlite3
+
+# Local runs: Celery beat schedule and Redis snapshot
+celerybeat-schedule*
+dump.rdb
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+
+# Node (dashboard)
+node_modules/
+dist/

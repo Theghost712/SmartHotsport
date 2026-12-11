@@ -1,0 +1,76 @@
+# SmartHotspot virtual server for FreeRADIUS 3.2 (SDD 6.1 to 6.3).
+#
+# Routers reach this server only through their WireGuard tunnel. They are known by
+# their tunnel address (see sites-available/smarthotspot-dynamic-clients) and each
+# has its own shared secret.
+
+server smarthotspot {
+	listen {
+		type = auth
+		ipaddr = *
+		port = 1812
+		limit {
+			max_connections = 0
+			lifetime = 0
+			idle_timeout = 30
+		}
+	}
+
+	listen {
+		type = acct
+		ipaddr = *
+		port = 1813
+	}
+
+	authorize {
+		preprocess
+
+		# FR-145: five wrong codes from one phone at one router refuse it for a while.
+		if ("%{sql:SELECT radius_device_locked('%{Calling-Station-Id}', '%{Packet-Src-IP-Address}')}" == "t") {
+			update reply {
+				&Reply-Message := "Too many wrong codes. Try again in 15 minutes."
+			}
+			reject
+		}
+
+		sql
+		chap
+		pap
+	}
+
+	authenticate {
+		Auth-Type CHAP {
+			chap
+		}
+		Auth-Type PAP {
+			pap
+		}
+	}
+
+	preacct {
+		# Record the router's tunnel address as the NAS address, so accounting from
+		# either server, and accounting replayed from server 2's buffer, links to the
+		# right router. Do not repeat this in a detail-replay server.
+		update request {
+			&NAS-IP-Address := "%{Packet-Src-IP-Address}"
+		}
+		preprocess
+		acct_unique
+	}
+
+	accounting {
+		sql
+	}
+
+	session {
+		sql
+	}
+
+	post-auth {
+		sql
+		Post-Auth-Type REJECT {
+			sql
+			attr_filter.access_reject
+		}
+	}
+}

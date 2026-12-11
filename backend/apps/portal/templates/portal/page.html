@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{ business.name }} · {{ t.title }}</title>
+<style>
+:root { --accent: {{ accent }}; --ink: #1d232b; --muted: #5a6470; --line: #dde2e7; --bad: #b42318; --ok: #12784a; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: #f4f6f8; }
+header { background: var(--accent); color: #fff; padding: 16px; }
+header h1 { margin: 0; font-size: 20px; }
+header p { margin: 2px 0 0; opacity: .9; font-size: 14px; }
+header a { color: #fff; float: right; font-size: 14px; padding: 4px 0; min-height: 48px; display: inline-flex; align-items: center; }
+main { max-width: 480px; margin: 0 auto; padding: 12px 12px 32px; }
+section { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin: 12px 0; }
+h2 { font-size: 17px; margin: 0 0 10px; }
+.pkg { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; min-height: 64px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 8px; background: #fff; text-align: left; font: inherit; color: inherit; }
+.pkg[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+.pkg b { display: block; }
+.pkg small { color: var(--muted); }
+.price { font-weight: 700; white-space: nowrap; }
+label { display: block; font-size: 14px; color: var(--muted); margin: 10px 0 4px; }
+input[type=text], input[type=tel] { width: 100%; min-height: 48px; padding: 10px 12px; font-size: 18px; border: 1px solid #b9c1c9; border-radius: 8px; letter-spacing: .04em; }
+.check { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0; font-size: 14px; }
+.check input { width: 22px; height: 22px; margin-top: 2px; }
+button.main { width: 100%; min-height: 48px; margin-top: 12px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font: 600 17px/1 system-ui, sans-serif; }
+button.main[disabled] { opacity: .55; }
+button.link { background: none; border: 0; color: var(--accent); font: inherit; padding: 12px 0; min-height: 48px; text-decoration: underline; }
+.msg { padding: 10px 12px; border-radius: 8px; margin: 10px 0; font-size: 15px; }
+.msg.bad { background: #fde8e7; color: var(--bad); }
+.msg.ok { background: #e3f4ec; color: var(--ok); }
+.code { font: 700 30px/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .08em; text-align: center; margin: 8px 0; }
+.muted { color: var(--muted); font-size: 14px; }
+[hidden] { display: none !important; }
+footer { text-align: center; font-size: 13px; color: var(--muted); }
+footer a { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <a href="?{{ other_lang_query }}">{{ t.language }}</a>
+  {% if logo_url %}<img src="{{ logo_url }}" alt="" height="48" style="max-width:60%;height:48px;object-fit:contain;display:block;margin:0 auto .4rem">{% endif %}
+  <h1>{{ business.name }}</h1>
+  <p>{{ location.name }}</p>
+</header>
+<main>
+  <div id="message" class="msg bad" role="alert" {% if not router_error %}hidden{% endif %}>{{ router_error }}</div>
+
+  <section id="packages">
+    <h2>{{ t.choose_package }}</h2>
+    {% for p in packages %}
+    <button type="button" class="pkg" data-id="{{ p.id }}" aria-pressed="false" {% if not selling %}disabled{% endif %}>
+      <span><b>{{ p.name }}</b><small>{{ p.summary }}</small></span>
+      <span class="price">TSh {{ p.price }}</span>
+    </button>
+    {% endfor %}
+    {% if not selling %}<p class="muted">{{ t.buy_from_attendant }}</p>{% endif %}
+  </section>
+
+  <section id="pay" hidden>
+    <h2 id="pay-title"></h2>
+    <form id="pay-form" novalidate>
+      <label for="msisdn">{{ t.phone_number }}</label>
+      <input id="msisdn" name="msisdn" type="tel" inputmode="tel" autocomplete="tel" placeholder="07XX XXX XXX" required>
+      <div class="check"><input id="consent" type="checkbox" required><label for="consent" style="margin:0">{{ t.consent }} · <a href="{{ terms_url }}">{{ t.terms_link }}</a></label></div>
+      <button class="main" type="submit">{{ t.pay }}</button>
+    </form>
+  </section>
+
+  <section id="waiting" hidden>
+    <h2>{{ t.waiting }}</h2>
+    <p class="muted">{{ t.waiting_help }}</p>
+    <p>{{ t.expires_in }} <b id="countdown">5:00</b></p>
+    <button type="button" class="link" id="cancel-wait">{{ t.cancel }}</button>
+  </section>
+
+  <section id="connected" hidden>
+    <h2>{{ t.connected }}</h2>
+    <p class="muted">{{ t.your_code }}</p>
+    <div class="code" id="connected-code"></div>
+    <p id="connected-left" class="muted"></p>
+    <p class="muted">{{ t.code_sent }}</p>
+  </section>
+
+  <section id="voucher">
+    <h2>{{ t.have_voucher }}</h2>
+    <form id="voucher-form" novalidate>
+      <label for="code">{{ t.enter_code }}</label>
+      <input id="code" name="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="14" required>
+      <button class="main" type="submit">{{ t.connect }}</button>
+    </form>
+    <button type="button" class="link" id="show-balance">{{ t.check_balance }}</button>
+    <div id="balance" class="msg ok" hidden></div>
+  </section>
+
+  <footer><a href="{{ terms_url }}">{{ t.terms_link }}</a></footer>
+</main>
+{{ portal_data|json_script:"portal-data" }}
+<script nonce="{{ nonce }}">
+{% include "portal/_md5.js" %}
+(function () {
+  var S = JSON.parse(document.getElementById("portal-data").textContent), T = S.t;
+  var $ = function (id) { return document.getElementById(id); };
+  var chosen = null, payment = null, timer = null;
+
+  function show(text, good) { var m = $("message"); m.textContent = text; m.className = "msg " + (good ? "ok" : "bad"); m.hidden = !text; }
+  function api(method, url, body) {
+    return fetch(url, { method: method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { j._status = r.status; return j; }); });
+  }
+  function normalize(code) { return code.toUpperCase().replace(/[\s-]/g, ""); }
+
+  function routerLogin(code) {
+    if (!S.login) { show(T.not_in_hotspot, true); return; }
+    show(T.connecting, true);
+    var password = S.cid ? chapResponse(S.cid, code, S.cch) : code;
+    var url = S.login + (S.login.indexOf("?") < 0 ? "?" : "&") + "username=" + encodeURIComponent(code) +
+      "&password=" + encodeURIComponent(password) + "&dst=" + encodeURIComponent(S.dst || "") + "&popup=false";
+    window.location.href = url;
+  }
+
+  $("voucher-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var code = normalize($("code").value);
+    if (!code) return;
+    api("POST", "/p/api/vouchers/check", { location_id: S.location, code: code, mac: S.mac }).then(function (r) {
+      if (r.valid) { routerLogin(code); } else { show(T["reason_" + (r.reason || "unavailable")] || T.reason_unavailable); }
+    }, function () { show(T.network_error); });
+  });
+
+  $("show-balance").addEventListener("click", function () {
+    var code = normalize($("code").value);
+    if (!code) { $("code").focus(); return; }
+    api("GET", "/p/api/vouchers/" + encodeURIComponent(code) + "/remaining?location_id=" + S.location).then(function (r) {
+      var box = $("balance");
+      if (r._status === 200) { box.textContent = T.time_left + ": " + r.time_left + " · " + T.data_left + ": " + r.data_left; box.hidden = false; show(""); }
+      else { box.hidden = true; show(T["reason_" + (r.reason || "unknown")] || T.reason_unknown); }
+    }, function () { show(T.network_error); });
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll(".pkg"), function (b) {
+    b.addEventListener("click", function () {
+      if (!S.selling) return;
+      Array.prototype.forEach.call(document.querySelectorAll(".pkg"), function (o) { o.setAttribute("aria-pressed", "false"); });
+      b.setAttribute("aria-pressed", "true");
+      chosen = b.getAttribute("data-id");
+      $("pay-title").textContent = b.querySelector("b").textContent + " · " + b.querySelector(".price").textContent;
+      $("pay").hidden = false; $("msisdn").focus();
+    });
+  });
+
+  function stopWaiting() { if (timer) clearInterval(timer); timer = null; $("waiting").hidden = true; }
+  function poll() {
+    if (!payment) return;
+    api("GET", "/p/api/payments/" + payment.reference + "?token=" + encodeURIComponent(payment.token)).then(function (r) {
+      if (r.status === "successful" && r.voucher_code) {
+        stopWaiting(); payment = null;
+        $("packages").hidden = true; $("pay").hidden = true;
+        $("connected-code").textContent = r.voucher_code_display || r.voucher_code;
+        $("connected-left").textContent = r.time_left ? T.time_left + ": " + r.time_left : "";
+        $("connected").hidden = false;
+        routerLogin(r.voucher_code);
+      } else if (r.status === "failed") { stopWaiting(); payment = null; show(T.payment_failed); $("pay").hidden = false; }
+      else if (r.status === "expired") { stopWaiting(); payment = null; show(T.payment_expired); $("pay").hidden = false; }
+      else { setTimeout(poll, 2000); }
+    }, function () { setTimeout(poll, 4000); });
+  }
+
+  $("pay-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (!$("consent").checked) { $("consent").focus(); return; }
+    var number = $("msisdn").value;
+    if (!number || !chosen) return;
+    api("POST", "/p/api/payments", { location_id: S.location, package_id: chosen, msisdn: number, mac: S.mac, ip: S.ip, consent: true }).then(function (r) {
+      if (r._status !== 201) { show((r.error && r.error.message) || T.payment_failed); return; }
+      payment = r; show("");
+      $("pay").hidden = true; $("waiting").hidden = false;
+      var ends = Date.now() + (r.expires_in || 300) * 1000;
+      timer = setInterval(function () {
+        var left = Math.max(0, Math.round((ends - Date.now()) / 1000));
+        $("countdown").textContent = Math.floor(left / 60) + ":" + ("0" + (left % 60)).slice(-2);
+      }, 1000);
+      setTimeout(poll, 2000);
+    }, function () { show(T.network_error); });
+  });
+
+  $("cancel-wait").addEventListener("click", function () { stopWaiting(); payment = null; $("pay").hidden = false; });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,179 @@
+# SmartHotspot SQL module for FreeRADIUS 3.2 (SDD 6.1 to 6.3).
+#
+# Install as /etc/freeradius/3.0/mods-enabled/sql. Values come from the service
+# environment (see README.md); the database role needs only the grants in
+# deploy/postgres/radius-role.sql.
+#
+# Logins read the radius_check and radius_reply views, filtered by the voucher code
+# and the router's tunnel address. Accounting writes radacct, whose triggers link each
+# session to its business, router and voucher.
+
+sql {
+	dialect = "postgresql"
+	driver = "rlm_sql_postgresql"
+
+	server = "$ENV{RADIUS_DB_HOST}"
+	port = $ENV{RADIUS_DB_PORT}
+	login = "$ENV{RADIUS_DB_USER}"
+	password = "$ENV{RADIUS_DB_PASSWORD}"
+	radius_db = "$ENV{RADIUS_DB_NAME}"
+
+	postgresql {
+		send_application_name = yes
+	}
+
+	acct_table1 = "radacct"
+	acct_table2 = "radacct"
+	postauth_table = "radpostauth"
+	authcheck_table = "radius_check"
+	authreply_table = "radius_reply"
+	groupcheck_table = "radius_check"
+	groupreply_table = "radius_reply"
+	usergroup_table = "radius_check"
+	client_table = "radius_devices"
+
+	read_clients = no
+	read_groups = no
+	read_profiles = no
+	delete_stale_sessions = yes
+
+	pool {
+		start = 5
+		min = 4
+		max = 32
+		spare = 10
+		uses = 0
+		retry_delay = 30
+		lifetime = 0
+		idle_timeout = 60
+		max_retries = 5
+	}
+
+	sql_user_name = "%{User-Name}"
+	group_attribute = "SQL-Group"
+	event_timestamp_epoch = "%{%{integer:Event-Timestamp}:-%l}"
+	event_timestamp = "TO_TIMESTAMP(${event_timestamp_epoch})"
+
+	# Login decision: a row exists only for a usable voucher at a router of the same
+	# business, at an active location that offers the voucher's package.
+	authorize_check_query = "\
+		SELECT 0, username, attribute, value, op FROM radius_check \
+		WHERE username = '%{SQL-User-Name}' AND nas_ip = '%{Packet-Src-IP-Address}'"
+
+	authorize_reply_query = "\
+		SELECT 0, username, attribute, value, op FROM radius_reply \
+		WHERE username = '%{SQL-User-Name}' AND nas_ip = '%{Packet-Src-IP-Address}'"
+
+	# Groups are not used; these never return rows.
+	authorize_group_check_query = "SELECT 0, '', '', '', '' WHERE false"
+	authorize_group_reply_query = "SELECT 0, '', '', '', '' WHERE false"
+	group_membership_query = "SELECT '' WHERE false"
+
+	# Device limit across every router (FR-146, BR-020).
+	simul_count_query = "\
+		SELECT COUNT(*) FROM radacct \
+		WHERE username = '%{SQL-User-Name}' AND acctstoptime IS NULL"
+
+	accounting {
+		reference = "%{tolower:type.%{%{Acct-Status-Type}:-%{Request-Processing-Stage}}.query}"
+
+		type {
+			accounting-on {
+				query = "\
+					UPDATE radacct SET \
+						acctstoptime = ${....event_timestamp}, \
+						acctupdatetime = ${....event_timestamp}, \
+						acctsessiontime = (${....event_timestamp_epoch} - EXTRACT(EPOCH FROM acctstarttime)), \
+						acctterminatecause = '%{%{Acct-Terminate-Cause}:-NAS-Reboot}' \
+					WHERE acctstoptime IS NULL \
+					AND nasipaddress = '%{NAS-IP-Address}' \
+					AND acctstarttime <= ${....event_timestamp}"
+			}
+
+			accounting-off {
+				query = "${..accounting-on.query}"
+			}
+
+			start {
+				query = "\
+					INSERT INTO radacct (acctsessionid, acctuniqueid, username, nasipaddress, \
+						nasportid, nasporttype, acctstarttime, acctupdatetime, acctsessiontime, \
+						acctauthentic, connectinfo_start, acctinputoctets, acctoutputoctets, \
+						calledstationid, callingstationid, servicetype, framedipaddress) \
+					VALUES ('%{Acct-Session-Id}', '%{Acct-Unique-Session-Id}', '%{SQL-User-Name}', \
+						'%{NAS-IP-Address}', NULLIF('%{%{NAS-Port-ID}:-%{NAS-Port}}', ''), \
+						'%{NAS-Port-Type}', ${....event_timestamp}, ${....event_timestamp}, 0, \
+						'%{Acct-Authentic}', '%{Connect-Info}', 0, 0, '%{Called-Station-Id}', \
+						'%{Calling-Station-Id}', '%{Service-Type}', \
+						NULLIF('%{Framed-IP-Address}', '')::inet) \
+					ON CONFLICT DO NOTHING"
+			}
+
+			interim-update {
+				query = "\
+					UPDATE radacct SET \
+						acctinterval = (${....event_timestamp_epoch} - EXTRACT(EPOCH FROM COALESCE(acctupdatetime, acctstarttime))), \
+						acctupdatetime = ${....event_timestamp}, \
+						acctsessiontime = %{%{Acct-Session-Time}:-NULL}, \
+						acctinputoctets = (('%{%{Acct-Input-Gigawords}:-0}'::bigint << 32) + '%{%{Acct-Input-Octets}:-0}'::bigint), \
+						acctoutputoctets = (('%{%{Acct-Output-Gigawords}:-0}'::bigint << 32) + '%{%{Acct-Output-Octets}:-0}'::bigint), \
+						framedipaddress = NULLIF('%{Framed-IP-Address}', '')::inet \
+					WHERE acctuniqueid = '%{Acct-Unique-Session-Id}' AND acctstoptime IS NULL"
+
+				# No open row (the Start was lost): record the session from this update.
+				query = "\
+					INSERT INTO radacct (acctsessionid, acctuniqueid, username, nasipaddress, \
+						nasporttype, acctstarttime, acctupdatetime, acctsessiontime, \
+						acctinputoctets, acctoutputoctets, calledstationid, callingstationid, \
+						framedipaddress) \
+					VALUES ('%{Acct-Session-Id}', '%{Acct-Unique-Session-Id}', '%{SQL-User-Name}', \
+						'%{NAS-IP-Address}', '%{NAS-Port-Type}', \
+						TO_TIMESTAMP(${....event_timestamp_epoch} - %{%{Acct-Session-Time}:-0}), \
+						${....event_timestamp}, %{%{Acct-Session-Time}:-NULL}, \
+						(('%{%{Acct-Input-Gigawords}:-0}'::bigint << 32) + '%{%{Acct-Input-Octets}:-0}'::bigint), \
+						(('%{%{Acct-Output-Gigawords}:-0}'::bigint << 32) + '%{%{Acct-Output-Octets}:-0}'::bigint), \
+						'%{Called-Station-Id}', '%{Calling-Station-Id}', \
+						NULLIF('%{Framed-IP-Address}', '')::inet) \
+					ON CONFLICT DO NOTHING"
+			}
+
+			stop {
+				query = "\
+					UPDATE radacct SET \
+						acctstoptime = ${....event_timestamp}, \
+						acctupdatetime = ${....event_timestamp}, \
+						acctsessiontime = COALESCE(%{%{Acct-Session-Time}:-NULL}, (${....event_timestamp_epoch} - EXTRACT(EPOCH FROM acctstarttime))), \
+						acctinputoctets = (('%{%{Acct-Input-Gigawords}:-0}'::bigint << 32) + '%{%{Acct-Input-Octets}:-0}'::bigint), \
+						acctoutputoctets = (('%{%{Acct-Output-Gigawords}:-0}'::bigint << 32) + '%{%{Acct-Output-Octets}:-0}'::bigint), \
+						acctterminatecause = '%{Acct-Terminate-Cause}', \
+						connectinfo_stop = '%{Connect-Info}' \
+					WHERE acctuniqueid = '%{Acct-Unique-Session-Id}' AND acctstoptime IS NULL"
+
+				query = "\
+					INSERT INTO radacct (acctsessionid, acctuniqueid, username, nasipaddress, \
+						nasporttype, acctstarttime, acctupdatetime, acctstoptime, acctsessiontime, \
+						acctinputoctets, acctoutputoctets, calledstationid, callingstationid, \
+						acctterminatecause, framedipaddress) \
+					VALUES ('%{Acct-Session-Id}', '%{Acct-Unique-Session-Id}', '%{SQL-User-Name}', \
+						'%{NAS-IP-Address}', '%{NAS-Port-Type}', \
+						TO_TIMESTAMP(${....event_timestamp_epoch} - %{%{Acct-Session-Time}:-0}), \
+						${....event_timestamp}, ${....event_timestamp}, \
+						NULLIF('%{Acct-Session-Time}', '')::bigint, \
+						(('%{%{Acct-Input-Gigawords}:-0}'::bigint << 32) + '%{%{Acct-Input-Octets}:-0}'::bigint), \
+						(('%{%{Acct-Output-Gigawords}:-0}'::bigint << 32) + '%{%{Acct-Output-Octets}:-0}'::bigint), \
+						'%{Called-Station-Id}', '%{Calling-Station-Id}', '%{Acct-Terminate-Cause}', \
+						NULLIF('%{Framed-IP-Address}', '')::inet) \
+					ON CONFLICT DO NOTHING"
+			}
+		}
+	}
+
+	# Every login result, without the password, for the lockout in FR-145.
+	post-auth {
+		query = "\
+			INSERT INTO radpostauth (username, reply, calledstationid, callingstationid, \
+				nasipaddress, authdate) \
+			VALUES ('%{SQL-User-Name}', '%{reply:Packet-Type}', '%{Called-Station-Id}', \
+				'%{Calling-Station-Id}', '%{Packet-Src-IP-Address}', NOW())"
+	}
+}
